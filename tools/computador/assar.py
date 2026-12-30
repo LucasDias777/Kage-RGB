@@ -46,7 +46,7 @@ NOMES = list(obs)
 GIRA = set(ROTORES)
 
 # ---- malha fina: triângulos com arestas curtas, para a luz ter onde morar ----
-FINURA = {"porta": 90, "tampa": 45, "painel": 30, "gabinete": 15, "piso": 1e9, "placa-mae": 12, "placa de video": 12, "radiador": 34}
+FINURA = {**{f"memoria-{i}": 9 for i in range(1, 5)}, "bomba": 9, "porta": 90, "tampa": 45, "painel": 30, "gabinete": 15, "piso": 1e9, "placa-mae": 12, "placa de video": 12, "radiador": 34}
 
 
 def longa(e, L, nome):
@@ -294,7 +294,7 @@ mundo.inputs[1].default_value = 0.55
 com_pas = lambda *l: [n for v in l for n in (v, "pas " + v)]
 SOZINHOS = [
     ["gabinete", "cobertura", "painel", "tampa", "porta", "faixa"],
-    ["placa-mae", "ssd kingston", "ssd xpg", "processador"],
+    ["placa-mae", "ssd kingston", "ssd xpg"],
     ["ssd kingston"], ["ssd xpg"], ["processador"], ["fonte"], ["suporte"],
     ["bomba", "tubos", "radiador"] + com_pas("radiador-1", "radiador-2", "radiador-3"),
     [f"memoria-{i}" for i in range(1, 5)],

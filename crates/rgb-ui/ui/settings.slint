@@ -1,0 +1,758 @@
+// A página Ajustes: o menu das seções à esquerda e, ao lado, os ajustes da que está aberta.
+
+import { Theme } from "theme.slint";
+import { Icon, ToggleSwitch, RangeSlider, Segmented, SecondaryButton, SettingsCard, SectionHeader, NavList, NavItem } from "controls.slint";
+
+component Note inherits Text {
+    color: Theme.secondary;
+    font-size: 12px;
+}
+
+component Panel inherits Rectangle {
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    border-radius: 4px;
+}
+
+// ---------- Aparência ----------
+
+// Uma ventoinha acesa, ou qualquer outra luz redonda, com o brilho que ela joga em volta.
+component Glow inherits Rectangle {
+    in property <color> light;
+    in property <length> ring: 1.5px;
+    height: self.width;
+    Rectangle {
+        x: -parent.width * 0.4;
+        y: -parent.width * 0.4;
+        width: parent.width * 1.8;
+        height: self.width;
+        background: @radial-gradient(circle, root.light.with-alpha(0.55) 0%, root.light.with-alpha(0.0) 70%);
+    }
+    Rectangle {
+        border-radius: self.width;
+        background: root.light.with-alpha(0.25);
+        border-width: root.ring;
+        border-color: root.light;
+    }
+}
+
+// Esta mesma janela em miniatura. As cores são as de theme.slint, fixas: as duas aparecem ao mesmo tempo, seja qual for o tema.
+component MiniWindow inherits Rectangle {
+    in property <bool> dark;
+    // O desenho foi feito numa folha de 320 por 200.
+    property <length> u: self.width / 320;
+    // Em pontos inteiros, para o que é pequeno não sair torto. Um raio maior que a metade vale a metade exata.
+    pure function px(n: float) -> length { return Math.max(1, Math.round(n * root.u / 1px)) * 1px; }
+    property <color> text: root.dark ? #f0f0f2 : #1d1d1f;
+    property <color> faint: root.dark ? #6f6f75 : #a9a9b0;
+    property <color> pane: root.dark ? #1a1a1b : #eeeef0;
+    property <color> card: root.dark ? #2e2e30 : #ffffff;
+    property <color> line: root.dark ? #3f3f43 : #d8d8de;
+    property <color> accent: root.dark ? #ff6c33 : #d4430c;
+    background: root.dark ? #232325 : #f5f5f7;
+    // A barra de título, com a logo, a pesquisa e os botões.
+    Rectangle {
+        y: 0;
+        height: root.px(34);
+        background: root.pane;
+        for tint[i] in [#ff5010, #2aea93, #468aff]: Rectangle {
+            x: root.px(9 + i * 5);
+            y: root.px(i == 1 ? 6 : 9);
+            width: root.px(5);
+            height: self.width;
+            border-radius: self.width;
+            background: tint;
+        }
+        Rectangle { x: root.px(28); y: root.px(7.5); width: root.px(24); height: root.px(4.5); border-radius: self.height; background: root.text; }
+        Rectangle { x: root.px(112); y: root.px(5); width: root.px(96); height: root.px(10); border-radius: root.px(2); background: root.card; border-width: 1px; border-color: root.line; }
+        for i in 3: Rectangle { x: root.px(277 + i * 13); y: root.px(8); width: root.px(4); height: self.width; border-radius: self.width; background: root.faint; }
+        // As abas, a primeira escolhida, e o brilho e o interruptor do outro lado.
+        for wide[i] in [24, 28, 32, 26]: Rectangle {
+            x: root.px(9 + [0, 34, 72, 114][i]);
+            y: root.px(23);
+            width: root.px(wide);
+            height: root.px(4);
+            border-radius: self.height;
+            background: i == 0 ? root.text : root.faint;
+        }
+        Rectangle { x: root.px(9); y: root.px(31); width: root.px(24); height: root.px(2); border-radius: self.height; background: root.accent; }
+        Rectangle { x: root.px(238); y: root.px(24); width: root.px(38); height: root.px(2); border-radius: self.height; background: root.accent; }
+        Rectangle {
+            x: root.px(288);
+            y: root.px(21);
+            width: root.px(17);
+            height: root.px(9);
+            border-radius: self.height;
+            background: #d4430c;
+            Rectangle { x: parent.width - self.width - root.px(2); width: root.px(5); height: self.width; border-radius: self.width; background: #ffffff; }
+        }
+    }
+    // Os cartões de efeito, com o de Kage escolhido.
+    for look[i] in [
+        { a: #ff3030, b: #ffd000, c: #22dd66, d: #3a6bff },
+        { a: #2f6bff, b: #a03cff, c: #ff3ca8, d: #2fd0ff },
+        { a: #ff5010, b: #ffaa3c, c: #ff5010, d: #ffaa3c },
+        { a: #14c8a0, b: #14c8ff, c: #1450c8, d: #14c8a0 },
+        { a: #7a1eff, b: #ff3c96, c: #ff96aa, d: #7a1eff },
+        { a: #146e32, b: #6ec83c, c: #e6dc78, d: #6ec83c },
+        { a: #c81400, b: #ff6e00, c: #ffdc78, d: #c81400 },
+        { a: #3c82ff, b: #a0d7ff, c: #ffffff, d: #3c82ff },
+    ]: Rectangle {
+        x: root.px(9 + Math.mod(i, 2) * 47);
+        y: root.px(43 + Math.floor(i / 2) * 38);
+        width: root.px(43);
+        height: root.px(34);
+        border-radius: root.px(3);
+        background: root.card;
+        border-width: i == 2 ? 1.5px : 1px;
+        border-color: i == 2 ? root.accent : root.line;
+        Rectangle {
+            x: root.px(4);
+            y: root.px(5);
+            width: parent.width - root.px(8);
+            height: root.px(13);
+            border-radius: root.px(1.5);
+            background: @linear-gradient(90deg, look.a, look.b, look.c, look.d);
+        }
+        Rectangle { x: root.px(4); y: root.px(24); width: root.px(i == 2 ? 14 : 20); height: root.px(3.5); border-radius: self.height; background: i == 2 ? root.text : root.faint; }
+    }
+    // O computador aceso: o palco é escuro nos dois temas.
+    Rectangle {
+        x: root.px(107);
+        y: root.px(43);
+        width: root.px(204);
+        height: root.px(101);
+        border-radius: root.px(4);
+        clip: true;
+        background: #1a1a1b;
+        border-width: 1px;
+        border-color: root.line;
+        Rectangle {
+            x: root.px(65);
+            y: root.px(8);
+            width: root.px(74);
+            height: root.px(85);
+            border-radius: root.px(3);
+            clip: true;
+            background: #29292b;
+            border-width: 1px;
+            border-color: #4a4a4e;
+            // O vidro, com o que há lá dentro.
+            Rectangle {
+                x: root.px(4);
+                y: root.px(5);
+                width: root.px(48);
+                height: root.px(75);
+                border-radius: root.px(2);
+                clip: true;
+                background: #101012;
+                Glow { x: root.px(5); y: root.px(8); width: root.px(14); light: #ff3c96; }
+                Glow { x: root.px(24); y: root.px(10); width: root.px(10); light: #ff6c33; }
+                for i in 2: Rectangle { x: root.px(39 + i * 4); y: root.px(8); width: root.px(2.5); height: root.px(17); background: @linear-gradient(180deg, #ff6c33, #ff3c96); }
+                Rectangle { x: root.px(3); y: root.px(34); width: root.px(40); height: root.px(9); border-radius: root.px(1); background: #2c2c30; }
+                Rectangle { x: root.px(6); y: root.px(37.5); width: root.px(26); height: root.px(2); background: #ff3c96; }
+                Glow { x: root.px(7); y: root.px(50); width: root.px(13); light: #a03cff; }
+                Glow { x: root.px(26); y: root.px(50); width: root.px(13); light: #468aff; }
+                Rectangle { x: 0; y: root.px(70); width: 100%; height: root.px(1.5); background: @linear-gradient(90deg, #ff6c33, #ff3c96, #468aff); }
+            }
+            for tint[i] in [#ff6c33, #ff3c96, #468aff]: Glow { x: root.px(55); y: root.px(9 + i * 24); width: root.px(15); light: tint; }
+        }
+    }
+    // Os controles da cor.
+    Rectangle {
+        x: root.px(107);
+        y: root.px(151);
+        width: root.px(204);
+        height: root.px(40);
+        border-radius: root.px(4);
+        background: root.card;
+        border-width: 1px;
+        border-color: root.line;
+        for tint[i] in [#ff5010, #ffaa3c, #468aff]: Rectangle {
+            x: root.px(9 + i * 16);
+            y: root.px(8);
+            width: root.px(11);
+            height: self.width;
+            border-radius: self.width;
+            background: tint;
+            border-width: i == 0 ? 1px : 0px;
+            border-color: root.text;
+        }
+        Rectangle { x: root.px(9); y: root.px(28); width: root.px(43); height: root.px(4); border-radius: self.height; background: @linear-gradient(90deg, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000); }
+        for i in 2: Rectangle {
+            x: root.px(70);
+            y: root.px(12 + i * 14);
+            width: root.px(122);
+            height: root.px(2);
+            border-radius: self.height;
+            background: root.line;
+            property <length> full: parent.width * [0.4, 0.26][i];
+            Rectangle { x: 0; width: parent.full; border-radius: self.height; background: root.accent; }
+            Rectangle { x: parent.full - root.px(2); width: root.px(6); height: self.width; border-radius: self.width; background: root.accent; }
+        }
+    }
+}
+
+// Uma escolha com desenho em cima e o nome embaixo. A escolhida ganha o contorno e o selo de feito.
+component PictureChoice inherits Rectangle {
+    in property <string> label;
+    in property <string> note;
+    in property <bool> chosen;
+    in property <length> picture;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checked: root.chosen;
+    accessible-action-default => { root.clicked(); }
+    // Vizinhas do mesmo tamanho, seja qual for o nome.
+    min-width: 0px;
+    preferred-width: 0px;
+    horizontal-stretch: 1;
+    height: root.picture + 60px;
+    border-radius: 8px;
+    background: root.chosen || touch.has-hover ? Theme.card-hover : Theme.card;
+    border-width: root.chosen ? 2px : 1px;
+    border-color: root.chosen ? Theme.accent-text : touch.has-hover ? Theme.control-stroke : Theme.stroke;
+    Rectangle {
+        x: 10px;
+        y: touch.has-hover && !root.chosen ? 7px : 10px;
+        width: parent.width - 20px;
+        height: root.picture;
+        border-radius: 5px;
+        clip: true;
+        animate y { duration: 120ms; easing: ease-out; }
+        @children
+        // O contorno fica por cima: o desenho vai até a borda.
+        Rectangle { border-radius: 5px; border-width: 1px; border-color: Theme.stroke; }
+    }
+    HorizontalLayout {
+        y: root.picture + 10px;
+        height: 50px;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 8px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: Theme.text;
+            font-size: 14px;
+            font-weight: root.chosen ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Note { text: root.note; vertical-alignment: center; }
+        if root.chosen: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                border-radius: 11px;
+                background: Theme.accent;
+                Icon { width: 14px; height: 14px; source: @image-url("icons/check.svg"); colorize: #ffffff; }
+            }
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// ---------- Luzes ----------
+
+// Uma ponta do horário: a hora em cima e a haste que atravessa a fita.
+component Grip inherits Rectangle {
+    in property <int> hour;
+    in property <string> label;
+    in property <bool> held;
+    callback moved(int);
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: root.hour;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 24;
+    accessible-value-step: 1;
+    accessible-action-increment => { root.moved(root.hour + 1); }
+    accessible-action-decrement => { root.moved(root.hour - 1); }
+    width: 34px;
+    height: 58px;
+    Text { y: 0; width: 100%; text: root.hour + "h"; color: Theme.text; font-size: 13px; font-weight: 600; horizontal-alignment: center; }
+    Rectangle {
+        y: 20px;
+        width: 10px;
+        height: 38px;
+        border-radius: 5px;
+        background: root.held ? Theme.accent : #ffffff;
+        border-width: 2px;
+        border-color: root.held ? #ffffff : Theme.accent;
+    }
+}
+
+// As 24 horas como uma fita de LED, um para cada hora: os do horário da noite ficam com o brilho escolhido. O horário começa numa
+// ponta, termina na outra e pode passar pela meia-noite.
+component DayStrip inherits Rectangle {
+    in property <int> from;
+    in property <int> to;
+    // De 0 a 100.
+    in property <float> level;
+    // Qual das pontas (0 começo, 1 fim) e quantas horas ela andou.
+    callback moved(int, int);
+    // À meia-noite o começo fica no início da fita, e o fim, no final dela.
+    property <int> end: root.to == 0 ? 24 : root.to;
+    property <length> margin: 17px;
+    property <length> hour: (self.width - 2 * root.margin) / 24;
+    height: 82px;
+    pure function inside(hour: int) -> bool {
+        return root.from <= root.to ? hour >= root.from && hour < root.to : hour >= root.from || hour < root.to;
+    }
+    // As pontas não se encontram: sem nenhuma hora no meio, a noite não existiria.
+    function put(which: int, wanted: int) {
+        if which == 0 && Math.clamp(wanted, 0, 23) != Math.mod(root.end, 24) {
+            root.moved(0, Math.clamp(wanted, 0, 23) - root.from);
+        }
+        if which == 1 && Math.mod(Math.clamp(wanted, 1, 24), 24) != root.from {
+            root.moved(1, Math.clamp(wanted, 1, 24) - root.end);
+        }
+    }
+    Rectangle {
+        x: root.margin - 4px;
+        y: 24px;
+        width: parent.width - 2 * self.x;
+        height: 30px;
+        border-radius: 6px;
+        background: #141415;
+    }
+    for at in 24: Rectangle {
+        property <float> force: root.inside(at) ? root.level / 100 : 1;
+        x: root.margin + at * root.hour + 2px;
+        y: 30px;
+        width: root.hour - 4px;
+        height: 18px;
+        border-radius: 3px;
+        // Apagado, o LED ainda se vê: é uma peça, e não um buraco.
+        background: #ff7a3c.mix(#29292b, self.force);
+    }
+    for at in [0, 6, 12, 18, 24]: Note {
+        x: root.margin + at * root.hour - self.width / 2;
+        y: 64px;
+        color: Theme.muted;
+        text: at + "h";
+    }
+    Grip { x: root.margin + root.from * root.hour - self.width / 2; y: 0; hour: root.from; label: "Começo do horário"; held: touch.pressed && touch.which == 0; moved(to) => { root.put(0, to); } }
+    Grip { x: root.margin + root.end * root.hour - self.width / 2; y: 0; hour: root.end; label: "Fim do horário"; held: touch.pressed && touch.which == 1; moved(to) => { root.put(1, to); } }
+    touch := TouchArea {
+        // A ponta mais perto do aperto é a que anda.
+        property <int> which;
+        property <int> at: Math.round((self.mouse-x - root.margin) / root.hour);
+        height: 62px;
+        y: 0;
+        mouse-cursor: ew-resize;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                self.which = Math.abs(self.mouse-x - root.margin - root.from * root.hour) <= Math.abs(self.mouse-x - root.margin - root.end * root.hour) ? 0 : 1;
+                root.put(self.which, self.at);
+            }
+        }
+        // Só quando muda de hora: o arrasto passa por aqui a cada ponto.
+        changed at => { if self.pressed { root.put(self.which, self.at); } }
+    }
+}
+
+// ---------- Ventoinhas ----------
+
+// Um número que muda ao vivo.
+component Reading inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> label;
+    in property <string> value;
+    in property <string> unit;
+    // Vizinhos dividem a largura por igual, seja qual for o tamanho do que há dentro.
+    min-width: 0px;
+    preferred-width: 0px;
+    horizontal-stretch: 1;
+    spacing: 18px;
+    alignment: start;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 52px;
+            height: 52px;
+            border-radius: 26px;
+            background: Theme.accent-soft;
+            Icon { width: 24px; height: 24px; source: root.icon; colorize: Theme.accent-text; }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 6px;
+            Text { text: root.value; color: Theme.text; font-size: 40px; font-weight: 600; }
+            // Na mesma linha de base do número.
+            VerticalLayout { padding-top: 25px; Text { text: root.unit; color: Theme.secondary; font-size: 16px; } }
+        }
+        Note { text: root.label; }
+    }
+}
+
+// ---------- Janela ----------
+
+// Um monitor com a janela nele: onde ela ficou ou no meio.
+component MiniScreen inherits Rectangle {
+    in property <bool> centered;
+    background: Theme.pane;
+    Rectangle {
+        y: (parent.height - self.height) / 2 - 5px;
+        width: 172px;
+        height: 100px;
+        border-radius: 5px;
+        background: Theme.solid;
+        border-width: 2px;
+        border-color: Theme.control-stroke;
+        Rectangle {
+            x: root.centered ? (parent.width - self.width) / 2 : 18px;
+            y: root.centered ? (parent.height - self.height) / 2 : 34px;
+            width: 76px;
+            height: 48px;
+            border-radius: 3px;
+            background: Theme.card;
+            border-width: 1px;
+            border-color: Theme.accent-text;
+            Rectangle { x: 1px; y: 1px; width: parent.width - 2px; height: 9px; border-top-left-radius: 2px; border-top-right-radius: 2px; background: Theme.accent-soft; }
+            for i in 3: Rectangle { x: parent.width - 10px - i * 6px; y: 4px; width: 3px; height: 3px; border-radius: 1.5px; background: Theme.accent-text; }
+        }
+    }
+    Rectangle { y: (parent.height + 100px) / 2 - 5px; width: 22px; height: 8px; background: Theme.control-stroke; }
+    Rectangle { y: (parent.height + 100px) / 2 + 3px; width: 54px; height: 3px; border-radius: 1.5px; background: Theme.control-stroke; }
+}
+
+export component SettingsPage inherits Rectangle {
+    // 0 Aparência, 1 Luzes, 2 Ventoinhas, 3 Janela, 4 Sistema.
+    in-out property <int> section;
+    // Há um diálogo ou a lista da pesquisa por cima: a página não rola atrás deles.
+    in property <bool> covered;
+
+    // 0 igual ao Windows, 1 claro, 2 escuro.
+    in-out property <int> look;
+    in property <bool> windows-dark;
+    callback look-changed(int);
+    callback windows-colors();
+
+    in-out property <bool> rest-with-screen;
+    in-out property <int> on-exit;
+    in-out property <bool> night;
+    in property <int> night-from;
+    in property <int> night-to;
+    in property <float> night-level;
+    callback rest-changed(bool);
+    callback on-exit-changed(int);
+    callback night-changed(bool);
+    callback night-moved(int, int);
+    callback night-level-changed(float);
+
+    // O ajudante que roda como administrador: instalado, de uma versão antiga, sendo instalado agora.
+    in property <bool> helper;
+    in property <bool> outdated;
+    in property <bool> asking;
+    in property <bool> fan-supported;
+    in property <bool> fan-known;
+    in property <int> fan-rpm;
+    in property <int> fan-heat;
+    in property <float> boost;
+    // Falta a permissão do Windows, para instalar o ajudante ou trocar o antigo.
+    property <bool> fan-asks: root.fan-supported && (root.outdated || !root.helper);
+    callback boost-changed(float);
+    callback helper-wanted();
+
+    in-out property <int> opening;
+    in property <bool> maximized;
+    in property <string> window-size;
+    callback opening-changed(int);
+    callback window-centered();
+    callback window-restored();
+
+    in-out property <bool> autostart;
+    in-out property <bool> tray;
+    in property <bool> engine-running;
+    in property <string> folder;
+    in property <string> version;
+    // A versão nova já achada, se houver.
+    in property <string> newer;
+    callback autostart-changed(bool);
+    callback tray-changed(bool);
+    callback engine-restarted();
+    callback folder-opened();
+    callback updates();
+    callback news();
+
+    property <[string]> names: ["Aparência", "Luzes", "Ventoinhas", "Janela", "Sistema"];
+
+    HorizontalLayout {
+        Rectangle {
+            width: 220px;
+            background: Theme.pane;
+            VerticalLayout {
+                padding: 12px;
+                padding-top: 16px;
+                alignment: start;
+                NavList {
+                    selected: root.section;
+                    for name[i] in root.names: NavItem {
+                        icon: i == 0 ? @image-url("icons/moon.svg") : i == 1 ? @image-url("icons/palette.svg") : i == 2 ? @image-url("icons/fan.svg") : i == 3 ? @image-url("icons/app-window.svg") : @image-url("icons/cpu.svg");
+                        label: name;
+                        active: root.section == i;
+                        clicked => { root.section = i; }
+                    }
+                }
+            }
+        }
+        Rectangle { width: 1px; background: Theme.stroke; }
+        view := Flickable {
+            horizontal-stretch: 1;
+            property <int> section: root.section;
+            changed section => { self.content-y = 0; }
+            content-width: self.width;
+            content-height: sheet.preferred-height;
+            sheet := VerticalLayout {
+                x: Math.round((parent.width - self.width) / 2 / 1px) * 1px;
+                width: Math.min(view.width - 64px, 940px);
+                padding-top: 22px;
+                padding-bottom: 28px;
+                alignment: start;
+                Text {
+                    height: 44px;
+                    text: root.names[root.section];
+                    color: Theme.text;
+                    font-size: 22px;
+                    font-weight: 600;
+                }
+
+                // ---------- Aparência ----------
+                if root.section == 0: VerticalLayout {
+                    spacing: 16px;
+                    HorizontalLayout {
+                        spacing: 14px;
+                        for name[i] in ["Igual ao Windows", "Claro", "Escuro"]: PictureChoice {
+                            picture: Math.round((self.width - 20px) * 200 / 320 / 1px) * 1px;
+                            label: name;
+                            note: i == 0 ? (root.windows-dark ? "Agora, escuro" : "Agora, claro") : "";
+                            chosen: root.look == i;
+                            clicked => { root.look = i; root.look-changed(i); }
+                            if i > 0: MiniWindow { width: 100%; height: 100%; dark: i == 2; }
+                            // Metade de cada: a mesma janela, cortada no meio.
+                            if i == 0: Rectangle {
+                                Rectangle { x: 0; width: parent.width / 2; clip: true; MiniWindow { x: 0; width: parent.width * 2; height: parent.height; dark: false; } }
+                                Rectangle { x: parent.width / 2; width: parent.width / 2; clip: true; MiniWindow { x: -parent.width; width: parent.width * 2; height: parent.height; dark: true; } }
+                            }
+                        }
+                    }
+                    if root.look == 0: SettingsCard {
+                        icon: @image-url("icons/monitor.svg");
+                        title: "Cores do Windows";
+                        description: "Quando elas mudam, a janela muda junto.";
+                        SecondaryButton { text: "Abrir as cores do Windows"; clicked => { root.windows-colors(); } }
+                    }
+                }
+
+                // ---------- Luzes ----------
+                if root.section == 1: VerticalLayout {
+                    spacing: 4px;
+                    SettingsCard {
+                        icon: @image-url("icons/monitor.svg");
+                        title: "Apagar com o monitor";
+                        description: "Quando o Windows desliga a tela, as luzes descansam junto.";
+                        ToggleSwitch { checked <=> root.rest-with-screen; toggled(v) => { root.rest-changed(v); } }
+                    }
+                    SettingsCard {
+                        icon: @image-url("icons/power.svg");
+                        title: "Ao sair do Kage RGB";
+                        description: "O que fica nas luzes quando o programa se fecha ou o PC desliga.";
+                        Segmented { width: 240px; options: ["Manter a cor", "Apagar"]; selected <=> root.on-exit; changed(i) => { root.on-exit-changed(i); } }
+                    }
+                    SettingsCard {
+                        icon: @image-url("icons/moon.svg");
+                        title: "Brilho à noite";
+                        description: (root.night-from == 1 ? "Da 1h" : "Das " + root.night-from + "h") + (root.night-to == 1 ? " à 1h" : " às " + (root.night-to == 0 ? 24 : root.night-to) + "h") + ", as luzes ficam " + (root.night-level < 1 ? "apagadas." : "com " + Math.round(root.night-level) + "% do brilho.");
+                        ToggleSwitch { checked <=> root.night; toggled(v) => { root.night-changed(v); } }
+                    }
+                    if root.night: Panel {
+                        VerticalLayout {
+                            padding: 18px;
+                            padding-bottom: 12px;
+                            spacing: 14px;
+                            DayStrip {
+                                from: root.night-from;
+                                to: root.night-to;
+                                level: night-force.shown;
+                                moved(end, by) => { root.night-moved(end, by); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 13px;
+                                padding-right: 13px;
+                                spacing: 14px;
+                                Text { text: "Brilho nesse horário"; color: Theme.text; font-size: 14px; vertical-alignment: center; }
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 32px;
+                                    night-force := RangeSlider {
+                                        width: 100%;
+                                        accessible-label: "Brilho à noite";
+                                        value: root.night-level;
+                                        moved(v) => { root.night-level-changed(v); }
+                                        released(v) => { root.night-level-changed(v); }
+                                    }
+                                }
+                                Text { width: 66px; text: night-force.shown < 1 ? "Apagadas" : Math.round(night-force.shown) + "%"; color: Theme.secondary; font-size: 14px; horizontal-alignment: right; vertical-alignment: center; }
+                            }
+                        }
+                    }
+                }
+
+                // ---------- Ventoinhas ----------
+                if root.section == 2 && root.fan-known: Panel {
+                    VerticalLayout {
+                        padding: 26px;
+                        padding-bottom: 20px;
+                        HorizontalLayout {
+                            Reading { icon: @image-url("icons/fan.svg"); label: "Giro das ventoinhas"; value: root.fan-rpm; unit: "rpm"; }
+                            Reading { icon: @image-url("icons/cpu.svg"); label: "Temperatura do processador"; value: root.fan-heat; unit: "°C"; }
+                        }
+                        Rectangle { height: 24px; }
+                        Rectangle { height: 1px; background: Theme.stroke; }
+                        Rectangle { height: 18px; }
+                        HorizontalLayout {
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 1px;
+                                Text { text: "Velocidade"; color: Theme.text; font-size: 14px; }
+                                Note { text: "As ventoinhas do radiador e as que estiverem no mesmo conector."; }
+                            }
+                            Text { text: speed.shown < 1 ? "Normal" : speed.shown > 99 ? "Máxima" : "+" + Math.round(speed.shown) + "%"; color: Theme.accent-text; font-size: 20px; font-weight: 600; vertical-alignment: center; }
+                        }
+                        Rectangle { height: 10px; }
+                        Rectangle {
+                            height: 32px;
+                            speed := RangeSlider {
+                                width: 100%;
+                                accessible-label: "Velocidade das ventoinhas";
+                                value: root.boost;
+                                moved(v) => { root.boost-changed(v); }
+                                released(v) => { root.boost-changed(v); }
+                            }
+                        }
+                        HorizontalLayout {
+                            padding-left: 4px;
+                            padding-right: 4px;
+                            Note { text: "Normal"; }
+                            Note { horizontal-stretch: 1; text: "Só acelera: nunca fica abaixo do normal da placa-mãe."; color: Theme.muted; horizontal-alignment: center; }
+                            Note { text: "Máxima"; }
+                        }
+                    }
+                }
+                if root.section == 2 && !root.fan-known: Panel {
+                    // Sem controle: a placa-mãe não é das conhecidas, falta a permissão, ou ela ainda vai responder.
+                    VerticalLayout {
+                        padding: 44px;
+                        spacing: 6px;
+                        HorizontalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 60px;
+                                height: 60px;
+                                border-radius: 30px;
+                                background: root.fan-supported ? Theme.accent-soft : Theme.control;
+                                Icon { width: 28px; height: 28px; source: @image-url("icons/fan.svg"); colorize: root.fan-supported ? Theme.accent-text : Theme.muted; }
+                            }
+                        }
+                        Rectangle { height: 8px; }
+                        Text {
+                            text: !root.fan-supported ? "Ainda sem controle nesta placa-mãe" : root.outdated ? "Falta atualizar o controle das ventoinhas" : !root.helper ? "Controle a velocidade das ventoinhas" : "Medindo as ventoinhas";
+                            color: Theme.text;
+                            font-size: 16px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: !root.fan-supported ? "As ventoinhas continuam na velocidade normal dela." : root.fan-asks ? "O Windows pede a sua permissão uma vez." : "A placa-mãe responde em alguns segundos.";
+                            color: Theme.secondary;
+                            font-size: 13px;
+                            horizontal-alignment: center;
+                        }
+                        if root.fan-asks: VerticalLayout {
+                            padding-top: 14px;
+                            HorizontalLayout {
+                                alignment: center;
+                                SecondaryButton {
+                                    text: root.outdated ? (root.asking ? "Atualizando" : "Atualizar") : root.asking ? "Ativando" : "Ativar";
+                                    enabled: !root.asking;
+                                    clicked => { root.helper-wanted(); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ---------- Janela ----------
+                if root.section == 3: VerticalLayout {
+                    SectionHeader { height: 34px; vertical-alignment: top; text: "Onde ela abre"; }
+                    HorizontalLayout {
+                        spacing: 14px;
+                        for name[i] in ["Onde eu deixei", "No meio da tela"]: PictureChoice {
+                            picture: 148px;
+                            label: name;
+                            chosen: root.opening == i;
+                            clicked => { root.opening = i; root.opening-changed(i); }
+                            MiniScreen { width: 100%; height: 100%; centered: i == 1; }
+                        }
+                    }
+                    Rectangle { height: 16px; }
+                    SettingsCard {
+                        icon: @image-url("icons/move.svg");
+                        title: "Tamanho";
+                        description: root.maximized ? "Maximizada" : root.window-size;
+                        SecondaryButton { icon: @image-url("icons/crosshair.svg"); text: "Centralizar"; enabled: !root.maximized; clicked => { root.window-centered(); } }
+                        SecondaryButton { icon: @image-url("icons/rotate-ccw.svg"); text: "Voltar ao padrão"; clicked => { root.window-restored(); } }
+                    }
+                }
+
+                // ---------- Sistema ----------
+                if root.section == 4: VerticalLayout {
+                    spacing: 4px;
+                    SettingsCard {
+                        icon: @image-url("icons/play.svg");
+                        title: "Iniciar com o Windows";
+                        description: "Ao ligar o PC, as luzes voltam como você deixou, com o carrossel junto.";
+                        ToggleSwitch { checked <=> root.autostart; toggled(v) => { root.autostart-changed(v); } }
+                    }
+                    SettingsCard {
+                        icon: @image-url("icons/panel-bottom.svg");
+                        title: "Ícone da bandeja do sistema";
+                        description: "Atalho para ligar, desligar e trocar de preset sem abrir a janela.";
+                        ToggleSwitch { checked <=> root.tray; toggled(v) => { root.tray-changed(v); } }
+                    }
+                    SettingsCard {
+                        icon: @image-url("icons/cpu.svg");
+                        title: "Motor das luzes";
+                        description: "É ele que pinta as luzes, com a janela aberta ou fechada.";
+                        VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.engine-running ? #3fae6b : Theme.danger; } }
+                        Text { text: root.engine-running ? "Ativo" : "Parado"; color: Theme.text; font-size: 14px; vertical-alignment: center; }
+                        Rectangle { width: 8px; }
+                        SecondaryButton { icon: root.engine-running ? @image-url("icons/refresh-cw.svg") : @image-url("icons/play.svg"); text: root.engine-running ? "Reiniciar" : "Iniciar"; clicked => { root.engine-restarted(); } }
+                    }
+                    SettingsCard {
+                        icon: @image-url("icons/folder-cog.svg");
+                        title: "Pasta de dados";
+                        description: root.folder;
+                        SecondaryButton { text: "Abrir pasta"; clicked => { root.folder-opened(); } }
+                    }
+                    SettingsCard {
+                        icon: @image-url("icons/info.svg");
+                        title: "Kage RGB " + root.version;
+                        description: root.newer != "" ? "A versão " + root.newer + " já pode ser instalada." : "Ícones do Lucide (licença ISC).";
+                        SecondaryButton { icon: @image-url("icons/sparkles.svg"); text: "Novidades"; clicked => { root.news(); } }
+                        SecondaryButton { icon: @image-url("icons/download.svg"); text: "Atualizações"; clicked => { root.updates(); } }
+                    }
+                }
+            }
+        }
+    }
+    if root.covered: TouchArea { scroll-event(e) => { accept } }
+}

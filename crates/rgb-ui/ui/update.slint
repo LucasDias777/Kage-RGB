@@ -1,0 +1,781 @@
+// A atualização: o cartão do canto, a tela Atualizações, a tela Novidades e o menu que leva a elas. O desenho é o do Kage.
+
+import { Theme } from "theme.slint";
+import { Icon, SecondaryButton, TextButton } from "controls.slint";
+
+export struct ReleaseNote {
+    version: string,
+    date: string,
+    title: string,
+    items: [string],
+}
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> tip;
+    // Pontinho de destaque no canto: há algo novo atrás do botão (versão nova).
+    in property <bool> dot;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.dot ? root.tip + " (novidade)" : root.tip;
+    accessible-action-default => { root.clicked(); }
+    width: 40px;
+    height: 36px;
+    border-radius: 4px;
+    background: touch.has-hover ? Theme.card-hover : transparent;
+    Icon {
+        source: root.icon;
+        width: 18px;
+        height: 18px;
+    }
+    if root.dot: Rectangle {
+        x: parent.width - 12px;
+        y: 6px;
+        width: 7px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: Theme.accent-text;
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component PrimaryButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> enabled: true;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    height: 32px;
+    min-width: row.preferred-width + 32px;
+    border-radius: 4px;
+    background: !root.enabled ? Theme.control : (touch.has-hover ? Theme.accent-hover : Theme.accent);
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon {
+                width: 14px;
+                height: 14px;
+                source: root.icon;
+                colorize: root.enabled ? #ffffff : Theme.muted;
+            }
+        }
+        Text {
+            text: root.text;
+            color: root.enabled ? #ffffff : Theme.muted;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Check inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    callback toggled(bool);
+    height: 32px;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.checked = !root.checked;
+        root.toggled(root.checked);
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                border-radius: 4px;
+                background: root.checked ? (touch.has-hover ? Theme.accent-hover : Theme.accent) : (touch.has-hover ? Theme.control-hover : Theme.control);
+                border-width: root.checked ? 0px : 1px;
+                border-color: Theme.secondary;
+                if root.checked: Icon {
+                    width: 14px;
+                    height: 14px;
+                    source: @image-url("icons/check.svg");
+                    colorize: #ffffff;
+                }
+            }
+        }
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+component MenuEntry inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    // Texto curto à direita, como "Nova versão".
+    in property <string> note;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    height: 36px;
+    border-radius: 4px;
+    background: touch.pressed ? Theme.menu-pressed : (touch.has-hover ? Theme.menu-hover : transparent);
+    animate background { duration: 120ms; }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.icon;
+                colorize: Theme.text;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: Theme.text;
+            font-size: 14px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.note != "": VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 20px;
+                width: note-text.preferred-width + 14px;
+                border-radius: 10px;
+                background: Theme.accent;
+                note-text := Text {
+                    text: root.note;
+                    color: #ffffff;
+                    font-size: 11px;
+                    font-weight: 600;
+                }
+            }
+        }
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// Os três pontinhos do alto da janela. O ponto de destaque avisa que há versão nova.
+export component MoreMenu inherits Rectangle {
+    in property <bool> found;
+    callback updates();
+    callback news();
+    width: button.width;
+    height: button.height;
+    button := IconButton {
+        icon: @image-url("icons/ellipsis.svg");
+        tip: "Mais opções";
+        dot: root.found;
+        clicked => { menu.show(); }
+    }
+    menu := PopupWindow {
+        x: root.width - 240px;
+        y: root.height + 4px;
+        width: 240px;
+        height: 2 * 36px + 2px + 8px;
+        Rectangle {
+            background: Theme.flyout;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.stroke;
+        }
+        VerticalLayout {
+            padding: 4px;
+            spacing: 2px;
+            MenuEntry {
+                icon: @image-url("icons/download.svg");
+                text: "Atualizações";
+                note: root.found ? "Nova" : "";
+                clicked => { menu.close(); root.updates(); }
+            }
+            MenuEntry {
+                icon: @image-url("icons/sparkles.svg");
+                text: "Novidades";
+                clicked => { menu.close(); root.news(); }
+            }
+        }
+    }
+}
+
+// Um passo da instalação: feito, andando, esperando ou onde parou.
+component Step inherits VerticalLayout {
+    in property <int> at;
+    in property <int> now;
+    in property <bool> failed;
+    in property <string> name;
+    in property <image> icon;
+    property <bool> done: root.at < root.now;
+    property <bool> here: root.at == root.now;
+    property <color> tint: root.here && root.failed ? Theme.danger : root.done || root.here ? Theme.accent-text : Theme.muted;
+    horizontal-stretch: 1;
+    spacing: 8px;
+    accessible-role: text;
+    accessible-label: root.name + (root.done ? ", feito" : root.here && root.failed ? ", parou aqui" : root.here ? ", em andamento" : "");
+    Rectangle {
+        height: 34px;
+        // O fio que liga ao passo anterior enche quando ele termina.
+        if root.at > 0: Rectangle {
+            x: 21px - parent.width / 2;
+            width: parent.width - 42px;
+            height: 2px;
+            border-radius: 1px;
+            background: Theme.stroke;
+            Rectangle {
+                x: 0;
+                width: root.at <= root.now ? parent.width : 0px;
+                height: parent.height;
+                border-radius: 1px;
+                background: Theme.accent-text;
+                animate width { duration: 240ms; easing: ease-out; }
+            }
+        }
+        Rectangle {
+            width: 34px;
+            border-radius: 17px;
+            background: root.done ? Theme.accent : root.here ? Theme.accent-soft : Theme.dialog-card;
+            border-width: root.done ? 0px : 1px;
+            border-color: root.here ? root.tint : Theme.stroke;
+            animate background, border-color { duration: 200ms; }
+            Icon {
+                width: 16px;
+                height: 16px;
+                source: root.done ? @image-url("icons/check.svg") : root.here && root.failed ? @image-url("icons/x.svg") : root.icon;
+                colorize: root.done ? #ffffff : root.tint;
+            }
+        }
+    }
+    Text {
+        text: root.name;
+        color: root.done || root.here ? Theme.text : Theme.muted;
+        font-size: 12px;
+        horizontal-alignment: center;
+    }
+}
+
+component Bullet inherits HorizontalLayout {
+    in property <string> text;
+    in property <length> room;
+    spacing: 10px;
+    VerticalLayout {
+        padding-top: 7px;
+        alignment: start;
+        Rectangle { width: 5px; height: 5px; border-radius: 2.5px; background: Theme.accent-text; }
+    }
+    // Largura fixa: o texto quebrado precisa dela para medir a altura.
+    Text { width: root.room - 15px; text: root.text; color: Theme.secondary; font-size: 13px; wrap: word-wrap; }
+}
+
+// A tela da atualização. Em cima, o computador em 3D: apagado no começo, as luzes da pessoa acendem conforme a versão chega.
+export component UpdatesDialog inherits Rectangle {
+    // 0 nada ainda, 1 procurando, 2 em dia, 3 versão nova, 4 baixando, 5 instalando, 6 erro, 7 acabou de atualizar.
+    in property <int> state;
+    // 0 baixar, 1 conferir, 2 testar, 3 reabrir; -1 quando o erro foi ao procurar.
+    in property <int> step;
+    in property <image> picture;
+    in property <string> version;
+    in property <string> current;
+    in property <string> detail;
+    in property <string> size;
+    in property <[string]> changes;
+    in property <float> progress;
+    in-out property <bool> auto;
+    callback look();
+    callback install();
+    callback auto-changed(bool);
+    callback releases();
+    callback news();
+    callback close();
+    property <bool> working: root.state == 4 || root.state == 5;
+    property <bool> stepping: root.working || (root.state == 6 && root.step >= 0);
+    property <float> shown: 0;
+    animate shown { duration: 200ms; easing: ease-out; }
+    init => { self.shown = 1; }
+    opacity: self.shown;
+    width: 620px;
+    height: content.preferred-height;
+    border-radius: 10px;
+    background: Theme.dialog;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: "Atualizações";
+    // Engole o clique para ele não chegar ao fundo escuro, que fecha a tela.
+    TouchArea { }
+    content := VerticalLayout {
+        Rectangle {
+            height: 236px;
+            background: #131314;
+            clip: true;
+            Image { width: 100%; height: 100%; source: root.picture; image-fit: fill; }
+            VerticalLayout {
+                x: 28px;
+                width: 330px;
+                alignment: center;
+                spacing: 4px;
+                Text {
+                    text: root.state == 1 ? "PROCURANDO" : root.state == 2 ? "TUDO EM DIA" : root.state == 3 ? "VERSÃO NOVA" : root.state == 4 ? "BAIXANDO"
+                        : root.state == 5 ? "INSTALANDO" : root.state == 6 ? "NÃO DEU CERTO" : root.state == 7 ? "INSTALADA" : "SUA VERSÃO";
+                    color: root.state == 6 ? #f07c7c : #ff6c33;
+                    font-size: 12px;
+                    font-weight: 700;
+                    letter-spacing: 1.2px;
+                }
+                Text {
+                    text: root.state == 4 ? Math.round(root.progress * 100) + "%"
+                        : root.state == 5 ? (root.step == 1 ? "Conferindo" : root.step == 2 ? "Testando" : "Reabrindo")
+                        : "Kage RGB " + (root.state == 3 || (root.state == 6 && root.step >= 0) ? root.version : root.current);
+                    color: #ffffff;
+                    font-size: root.state == 4 ? 52px : 30px;
+                    font-weight: 700;
+                }
+                Text {
+                    width: 330px;
+                    text: root.state == 1 ? "Perguntando ao GitHub…"
+                        : root.state == 2 ? root.detail
+                        : root.state == 3 ? "Você está na " + root.current + (root.size == "" ? "" : " · " + root.size)
+                        : root.state == 4 ? root.size
+                        : root.state == 5 ? (root.step == 1 ? "Se cada arquivo é o que foi publicado" : root.step == 2 ? "Se a versão nova abre neste PC" : "O Kage RGB fecha e já volta")
+                        : root.state == 6 ? "Você continua na " + root.current
+                        : root.state == 7 ? "Suas luzes, presets e ajustes ficaram como estavam."
+                        : "";
+                    color: #c8c8cc;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+            }
+            // O andamento, na borda de baixo da imagem.
+            Rectangle {
+                y: parent.height - self.height;
+                height: 3px;
+                background: #ffffff14;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * (root.state == 4 ? root.progress : root.state == 5 || root.state == 7 ? 1 : 0);
+                    background: #ff6c33;
+                    animate width { duration: 160ms; easing: ease-out; }
+                }
+            }
+        }
+        VerticalLayout {
+            padding: 24px;
+            spacing: 16px;
+            if root.stepping: HorizontalLayout {
+                padding-top: 2px;
+                Step { at: 0; now: root.step; failed: root.state == 6; name: "Baixar"; icon: @image-url("icons/download.svg"); }
+                Step { at: 1; now: root.step; failed: root.state == 6; name: "Conferir"; icon: @image-url("icons/list-checks.svg"); }
+                Step { at: 2; now: root.step; failed: root.state == 6; name: "Testar"; icon: @image-url("icons/play.svg"); }
+                Step { at: 3; now: root.step; failed: root.state == 6; name: "Reabrir"; icon: @image-url("icons/refresh-cw.svg"); }
+            }
+            if root.state == 6: Rectangle {
+                height: why.preferred-height;
+                border-radius: 6px;
+                background: Theme.dialog-card;
+                why := HorizontalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+                    VerticalLayout { alignment: start; Icon { width: 18px; height: 18px; source: @image-url("icons/triangle-alert.svg"); colorize: Theme.danger; } }
+                    Text { width: 512px; text: root.detail; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+                }
+            }
+            if (root.state == 3 || root.state == 7) && root.changes.length > 0: VerticalLayout {
+                spacing: 10px;
+                Text { text: root.state == 7 ? "O que mudou" : "O que muda"; color: Theme.text; font-size: 15px; font-weight: 600; }
+                list := Flickable {
+                    height: Math.min(changes-box.preferred-height, 210px);
+                    content-height: changes-box.preferred-height;
+                    changes-box := VerticalLayout {
+                        width: list.width;
+                        spacing: 10px;
+                        for change in root.changes: Bullet { text: change; room: 560px; }
+                    }
+                }
+            }
+            if !root.stepping && root.state != 7: Check {
+                text: "Procurar versão nova sozinho";
+                checked <=> root.auto;
+                toggled(v) => { root.auto-changed(v); }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.stroke; }
+        Rectangle {
+            height: 68px;
+            background: Theme.dialog-footer;
+            HorizontalLayout {
+                padding-left: 24px;
+                padding-right: 24px;
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    TextButton {
+                        icon: root.state == 7 || root.working ? @image-url("icons/sparkles.svg") : @image-url("icons/external-link.svg");
+                        text: root.state == 7 || root.working ? "Todas as novidades" : "Ver no GitHub";
+                        clicked => { if root.state == 7 || root.working { root.news(); } else { root.releases(); } }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if root.state == 0 || root.state == 2: VerticalLayout {
+                    alignment: center;
+                    SecondaryButton { icon: @image-url("icons/refresh-cw.svg"); text: "Procurar de novo"; clicked => { root.look(); } }
+                }
+                if root.state == 3 || root.state == 6 || root.working: VerticalLayout {
+                    alignment: center;
+                    // A instalação continua com a tela fechada: o cartão do canto mostra o andamento.
+                    SecondaryButton { text: root.working ? "Esconder" : root.state == 3 ? "Agora não" : "Fechar"; clicked => { root.close(); } }
+                }
+                if !root.working: VerticalLayout {
+                    alignment: center;
+                    PrimaryButton {
+                        icon: root.state == 3 ? @image-url("icons/download.svg") : root.state == 6 ? @image-url("icons/refresh-cw.svg") : @image-url("icons/check.svg");
+                        text: root.state == 3 ? "Instalar agora" : root.state == 6 ? "Tentar de novo" : "OK";
+                        enabled: root.state != 1;
+                        clicked => {
+                            if root.state == 3 || (root.state == 6 && root.step >= 0) {
+                                root.install();
+                            } else if root.state == 6 {
+                                root.look();
+                            } else {
+                                root.close();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// As versões à esquerda e o que entrou na escolhida à direita.
+export component NewsDialog inherits Rectangle {
+    in property <[ReleaseNote]> notes;
+    in property <string> current;
+    callback close();
+    property <int> at;
+    property <length> slot: 58px;
+    property <float> shown: 0;
+    animate shown { duration: 200ms; easing: ease-out; }
+    init => { self.shown = 1; }
+    opacity: self.shown;
+    width: 760px;
+    height: 500px;
+    border-radius: 10px;
+    background: Theme.dialog;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: "Novidades";
+    TouchArea { }
+    HorizontalLayout {
+        Rectangle {
+            width: 224px;
+            background: Theme.dialog-footer;
+            VerticalLayout {
+                padding: 12px;
+                padding-top: 22px;
+                spacing: 14px;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    Text { text: "Novidades"; color: Theme.text; font-size: 20px; font-weight: 600; }
+                }
+                list := Flickable {
+                    vertical-stretch: 1;
+                    content-height: root.notes.length * root.slot;
+                    // A marca da escolhida desliza de uma para a outra.
+                    Rectangle {
+                        y: root.at * root.slot;
+                        width: list.width;
+                        height: root.slot - 4px;
+                        border-radius: 6px;
+                        background: Theme.selected;
+                        animate y { duration: Theme.slide; easing: ease-out; }
+                        Rectangle { x: 0; width: 3px; height: 20px; border-radius: 1.5px; background: Theme.accent-text; }
+                    }
+                    for note[i] in root.notes: Rectangle {
+                        y: i * root.slot;
+                        width: list.width;
+                        height: root.slot - 4px;
+                        border-radius: 6px;
+                        background: pick.has-hover && i != root.at ? Theme.card-hover : transparent;
+                        accessible-role: tab;
+                        accessible-label: "Versão " + note.version;
+                        accessible-item-selected: i == root.at;
+                        accessible-action-default => { root.at = i; }
+                        VerticalLayout {
+                            padding-left: 14px;
+                            padding-right: 10px;
+                            alignment: center;
+                            spacing: 1px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: note.version; color: Theme.text; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+                                if note.version == root.current: VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: tag.preferred-width + 12px;
+                                        height: 18px;
+                                        border-radius: 9px;
+                                        background: Theme.accent-soft;
+                                        tag := Text { text: "Instalada"; color: Theme.accent-text; font-size: 11px; font-weight: 600; }
+                                    }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                            }
+                            Text { text: note.date; color: Theme.muted; font-size: 12px; overflow: elide; }
+                        }
+                        pick := TouchArea { mouse-cursor: pointer; clicked => { root.at = i; body.content-y = 0; } }
+                    }
+                }
+            }
+        }
+        Rectangle { width: 1px; background: Theme.stroke; }
+        VerticalLayout {
+            VerticalLayout {
+                vertical-stretch: 1;
+                padding: 28px;
+                padding-top: 24px;
+                padding-bottom: 0;
+                spacing: 16px;
+                Text { text: root.notes[root.at].title; color: Theme.text; font-size: 20px; font-weight: 600; wrap: word-wrap; }
+                body := Flickable {
+                    vertical-stretch: 1;
+                    content-height: texts.preferred-height;
+                    texts := VerticalLayout {
+                        width: body.width;
+                        spacing: 12px;
+                        padding-bottom: 20px;
+                        for item in root.notes[root.at].items: Bullet { text: item; room: 478px; }
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.stroke; }
+            Rectangle {
+                height: 64px;
+                HorizontalLayout {
+                    padding-right: 24px;
+                    alignment: end;
+                    VerticalLayout {
+                        alignment: center;
+                        PrimaryButton { width: 120px; icon: @image-url("icons/check.svg"); text: "OK"; clicked => { root.close(); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component UpdateCard inherits Rectangle {
+    // O update-state da janela: 3 versão nova, 4 baixando, 5 instalando, 6 erro.
+    in property <int> state;
+    in property <string> version;
+    in property <string> current;
+    in property <string> step;
+    in property <string> detail;
+    in property <float> progress;
+    in property <[string]> changes;
+    callback install();
+    callback later();
+    callback close();
+    property <bool> busy: root.state == 4 || root.state == 5;
+    property <bool> failed: root.state == 6;
+    property <float> shown: 0;
+    animate shown { duration: 180ms; easing: ease-out; }
+    init => { self.shown = 1; }
+    opacity: self.shown;
+    width: 344px;
+    height: content.preferred-height;
+    border-radius: 8px;
+    background: Theme.flyout;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    accessible-role: groupbox;
+    accessible-label: "Atualização do Kage RGB";
+    // Segura o clique e a roda do mouse e, com ele em cima, o relógio.
+    over := TouchArea {
+        scroll-event(e) => { accept }
+    }
+    Timer {
+        interval: 20s;
+        running: !root.busy && !root.failed && !over.has-hover;
+        triggered => { root.close(); }
+    }
+    content := VerticalLayout {
+        padding: 16px;
+        spacing: 14px;
+        HorizontalLayout {
+            spacing: 12px;
+            Rectangle {
+                width: 36px;
+                height: 36px;
+                Image {
+                    width: 36px;
+                    height: 36px;
+                    source: @image-url("../../../assets/brand/simbolo.svg");
+                    image-fit: contain;
+                }
+                // Selo do resultado, no canto do símbolo.
+                if root.failed: Rectangle {
+                    x: 22px;
+                    y: 22px;
+                    width: 18px;
+                    height: 18px;
+                    border-radius: 9px;
+                    background: Theme.flyout;
+                    Icon {
+                        width: 16px;
+                        height: 16px;
+                        source: @image-url("icons/triangle-alert.svg");
+                        colorize: Theme.danger;
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                Text {
+                    text: "Kage RGB " + root.version;
+                    color: Theme.text;
+                    font-size: 15px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.busy ? root.step
+                        : root.failed ? "Não deu para atualizar"
+                        : "Versão nova · você está na " + root.current;
+                    color: root.failed ? Theme.danger : Theme.secondary;
+                    font-size: 12px;
+                    overflow: elide;
+                }
+            }
+            // A instalação não para no meio: sem X enquanto ela anda.
+            if !root.busy: VerticalLayout {
+                alignment: start;
+                IconButton {
+                    width: 32px;
+                    height: 32px;
+                    icon: @image-url("icons/x.svg");
+                    tip: "Fechar aviso";
+                    clicked => {
+                        if root.failed {
+                            root.close();
+                        } else {
+                            root.later();
+                        }
+                    }
+                }
+            }
+        }
+        if root.failed || root.changes.length > 0: Rectangle {
+            height: 1px;
+            background: Theme.stroke;
+        }
+        if root.failed: Text {
+            width: root.width - 32px;
+            text: root.detail;
+            color: Theme.secondary;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        if !root.failed && root.changes.length > 0: VerticalLayout {
+            spacing: 6px;
+            for change in root.changes: HorizontalLayout {
+                spacing: 9px;
+                VerticalLayout {
+                    padding-top: 7px;
+                    alignment: start;
+                    Rectangle {
+                        width: 5px;
+                        height: 5px;
+                        border-radius: 2.5px;
+                        background: Theme.muted;
+                    }
+                }
+                Text {
+                    // Largura fixa para a altura do cartão contar as linhas. Até duas; o resto está
+                    // em Novidades.
+                    width: root.width - 46px;
+                    height: Math.min(self.preferred-height, 36px);
+                    text: change;
+                    color: Theme.text;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                    overflow: elide;
+                }
+            }
+        }
+        // Da altura dos botões, para o cartão não pular ao clicar em Instalar agora.
+        if root.busy: VerticalLayout {
+            min-height: 32px;
+            alignment: center;
+            spacing: 8px;
+            Rectangle {
+                height: 4px;
+                border-radius: 2px;
+                background: Theme.stroke;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * (root.state == 5 ? 1 : root.progress);
+                    height: parent.height;
+                    border-radius: 2px;
+                    background: Theme.accent-text;
+                }
+            }
+            Text {
+                width: root.width - 32px;
+                text: root.detail;
+                color: Theme.secondary;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+        }
+        if !root.busy: HorizontalLayout {
+            spacing: 8px;
+            PrimaryButton {
+                horizontal-stretch: 1;
+                icon: root.failed ? @image-url("icons/refresh-cw.svg") : @image-url("icons/download.svg");
+                text: root.failed ? "Tentar de novo" : "Instalar agora";
+                clicked => {
+                    root.install();
+                }
+            }
+            SecondaryButton {
+                width: 120px;
+                icon: root.failed ? @image-url("icons/x.svg") : @image-url("icons/timer.svg");
+                text: root.failed ? "Fechar" : "Depois";
+                clicked => {
+                    if root.failed {
+                        root.close();
+                    } else {
+                        root.later();
+                    }
+                }
+            }
+        }
+    }
+}

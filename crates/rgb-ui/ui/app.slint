@@ -1,10 +1,12 @@
 // A janela do Kage RGB. Ela só edita a configuração; quem pinta as luzes é o motor.
 
 import { Theme, Pointer } from "theme.slint";
-import { Icon, ToggleSwitch, RangeSlider, Segmented, SecondaryButton, TextButton, SettingsCard, SettingsSection, TabRow, TopTab, TextBox, CaptionButton } from "controls.slint";
+import { SettingsPage } from "settings.slint";
+import { Icon, ToggleSwitch, RangeSlider, Segmented, SecondaryButton, TextButton, TabRow, TopTab, TextBox, CaptionButton } from "controls.slint";
 import { Strip, Shade } from "picker.slint";
 import { Stage, SpecItem } from "stage.slint";
 import { Editor, LayerItem } from "editor.slint";
+import { MoreMenu, UpdateCard, UpdatesDialog, NewsDialog, ReleaseNote } from "update.slint";
 
 export { Theme, Pointer }
 
@@ -16,7 +18,7 @@ export struct EffectItem {
     own: bool,
 }
 
-export { SpecItem }
+export { SpecItem, ReleaseNote }
 export struct FoundItem {
     // 0 efeito, 1 efeito montado, 2 preset, 3 peça, 4 ajuste.
     kind: int,
@@ -32,6 +34,8 @@ export struct PaletteItem {
 export struct SetItem {
     name: string,
     active: bool,
+    kind: int,
+    glow: image,
 }
 
 export struct PresetItem {
@@ -135,63 +139,139 @@ component EffectCard inherits Rectangle {
     accessible-checked: root.item.active;
     accessible-action-default => { root.clicked(); }
     height: 74px;
-    border-radius: 6px;
-    background: touch.has-hover || root.item.active ? Theme.card-hover : Theme.card;
-    border-width: root.item.active ? 2px : 1px;
-    border-color: root.item.active ? Theme.accent-text : touch.has-hover ? Theme.control-stroke : Theme.stroke;
+    // O cartão inteiro vem pronto do `preview`: a fita, a luz dela na superfície e a borda. É escuro nos dois temas, como o gabinete.
+    Image { width: 100%; height: 100%; source: root.item.thumb; image-fit: fill; }
     Rectangle {
-        x: 7px;
-        y: 7px;
-        width: parent.width - 14px;
-        height: 34px;
-        border-radius: 4px;
-        clip: true;
-        background: #141415;
-        Image { width: 100%; height: 100%; source: root.item.thumb; image-fit: fill; }
+        border-radius: 8px;
+        background: touch.pressed ? #ffffff16 : touch.has-hover ? #ffffff0c : transparent;
+        animate background { duration: 120ms; }
     }
     Text {
-        x: 9px;
+        x: 12px;
         y: 47px;
-        width: parent.width - 18px;
+        width: parent.width - (root.item.own ? 48px : 24px);
         text: root.item.name;
-        color: root.item.active ? Theme.text : Theme.secondary;
+        color: root.item.active || touch.has-hover ? #ffffff : #c8c8cc;
         font-size: 13px;
-        font-weight: root.item.active ? 600 : 400;
+        font-weight: root.item.active ? 700 : 500;
         overflow: elide;
     }
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
-    if root.item.own: TinyButton {
+    if root.item.own: Rectangle {
         x: parent.width - 34px;
-        y: parent.height - 32px;
-        icon: @image-url("icons/pencil.svg");
-        tip: "Editar";
-        clicked => { root.edited(); }
+        y: parent.height - 34px;
+        width: 28px;
+        height: 28px;
+        border-radius: 5px;
+        background: edit.has-hover ? #ffffff24 : transparent;
+        accessible-role: button;
+        accessible-label: "Editar";
+        accessible-action-default => { root.edited(); }
+        Icon { width: 14px; height: 14px; source: @image-url("icons/pencil.svg"); colorize: edit.has-hover ? #ffffff : #a2a2a8; }
+        edit := TouchArea { mouse-cursor: pointer; clicked => { root.edited(); } }
+    }
+}
+
+// Os tipos de efeito. Embaixo do escolhido corre a luz que está tocando agora.
+component FamilyTabs inherits Rectangle {
+    in property <image> pulse;
+    in-out property <int> selected;
+    callback changed(int);
+    property <[string]> names: ["Simples", "Movimento", "Ambiente", "Som", "Meus"];
+    property <[image]> icons: [@image-url("icons/lightbulb.svg"), @image-url("icons/wind.svg"), @image-url("icons/flame.svg"), @image-url("icons/audio-lines.svg"), @image-url("icons/star.svg")];
+    property <length> cell: (self.width - 8px) / 5;
+    height: 60px;
+    border-radius: 9px;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    Rectangle {
+        x: 4px + root.selected * root.cell;
+        y: 4px;
+        width: root.cell;
+        height: parent.height - 8px;
+        border-radius: 6px;
+        background: Theme.selected;
+        clip: true;
+        animate x { duration: Theme.slide; easing: ease-out; }
+        Image { y: parent.height - 30px; width: 100%; height: 30px; source: root.pulse; image-fit: fill; }
+    }
+    for name[i] in root.names: Rectangle {
+        x: 4px + i * root.cell;
+        y: 4px;
+        width: root.cell;
+        height: parent.height - 8px;
+        border-radius: 6px;
+        background: i != root.selected && over.has-hover ? Theme.card-hover : transparent;
+        accessible-role: tab;
+        accessible-label: name;
+        accessible-item-selected: i == root.selected;
+        accessible-action-default => { root.selected = i; root.changed(i); }
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            HorizontalLayout {
+                alignment: center;
+                Icon { width: 17px; height: 17px; source: root.icons[i]; colorize: i == root.selected ? Theme.text : over.has-hover ? Theme.secondary : Theme.muted; }
+            }
+            Text {
+                text: name;
+                color: i == root.selected ? Theme.text : over.has-hover ? Theme.secondary : Theme.muted;
+                font-size: 12px;
+                font-weight: i == root.selected ? 600 : 400;
+                horizontal-alignment: center;
+            }
+        }
+        over := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.selected = i; root.changed(i); }
+        }
     }
 }
 
 component Chip inherits Rectangle {
     in property <string> text;
     in property <bool> active;
+    // 0 tudo, 1 ventoinhas, 2 watercooler, 3 faixa, 4 memória, 5 placa de vídeo.
+    in property <int> kind;
+    in property <image> glow;
     callback clicked(bool);
     accessible-role: button;
     accessible-label: root.text;
     accessible-checked: root.active;
     accessible-action-default => { root.clicked(false); }
-    height: 30px;
-    width: bold.preferred-width + 24px;
-    border-radius: 15px;
-    background: root.active ? Theme.accent-soft : touch.has-hover ? Theme.control-hover : Theme.control;
+    height: 34px;
+    width: bold.preferred-width + 48px;
+    border-radius: 8px;
+    background: root.active ? Theme.selected : touch.has-hover ? Theme.control-hover : Theme.control;
     border-width: 1px;
     border-color: root.active ? Theme.accent-text : Theme.control-stroke;
+    animate background, border-color { duration: 140ms; }
+    // A luz de agora destas peças. Some para os lados antes do canto redondo.
+    Image { x: 1px; y: parent.height - self.height - 1px; width: parent.width - 2px; height: 24px; source: root.glow; image-fit: fill; opacity: root.active ? 1 : touch.has-hover ? 0.75 : 0.45; }
     bold := Text { visible: false; text: root.text; font-size: 13px; font-weight: 600; }
-    Text {
-        text: root.text;
-        color: root.active ? Theme.text : Theme.secondary;
-        font-size: 13px;
-        font-weight: root.active ? 600 : 400;
+    HorizontalLayout {
+        padding-left: 12px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                width: 15px;
+                height: 15px;
+                source: root.kind == 1 ? @image-url("icons/fan.svg") : root.kind == 2 ? @image-url("icons/droplets.svg") : root.kind == 3 ? @image-url("icons/lightbulb.svg") : root.kind == 4 ? @image-url("icons/memory-stick.svg") : root.kind == 5 ? @image-url("icons/gpu.svg") : @image-url("icons/pc-case.svg");
+                colorize: root.active ? Theme.text : Theme.secondary;
+            }
+        }
+        Text {
+            text: root.text;
+            color: root.active ? Theme.text : Theme.secondary;
+            font-size: 13px;
+            font-weight: root.active ? 600 : 400;
+            vertical-alignment: center;
+        }
     }
     touch := TouchArea {
         property <bool> wide;
@@ -280,16 +360,6 @@ component Tuning inherits VerticalLayout {
     }
 }
 
-// Um número pequeno com menos e mais.
-component Stepper inherits HorizontalLayout {
-    in property <string> text;
-    callback moved(int);
-    spacing: 4px;
-    RoundButton { icon: @image-url("icons/minus.svg"); label: "Menos"; clicked => { root.moved(-1); } }
-    Text { width: 46px; text: root.text; color: Theme.text; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; }
-    RoundButton { icon: @image-url("icons/plus.svg"); label: "Mais"; clicked => { root.moved(1); } }
-}
-
 component Choice inherits VerticalLayout {
     in property <string> label;
     in property <[string]> options;
@@ -352,6 +422,12 @@ export component AppWindow inherits Window {
     max-height: 100000px;
     default-font-family: "Segoe UI";
 
+    // Na troca de tema, é este número que anda; as cores de theme.slint vão junto.
+    property <float> tone <=> Theme.tone;
+    animate tone { duration: Theme.slide; easing: ease-in-out; }
+    property <bool> dark: Theme.dark;
+    changed dark => { root.tone = root.dark ? 1 : 0; }
+
     // 0 Luzes, 1 Montagem, 2 Ajustes, 3 Presets.
     in-out property <int> page;
     in property <string> version;
@@ -410,6 +486,8 @@ export component AppWindow inherits Window {
     in-out property <bool> on;
     in property <float> brightness;
     in property <image> scene;
+    // A luz das peças escolhidas, para a aba dos efeitos.
+    in property <image> pulse;
     // A peça sob o mouse e a que se olha de perto.
     in property <string> hovered;
     in property <string> look-kind;
@@ -486,6 +564,7 @@ export component AppWindow inherits Window {
     // Brilho da noite
     // As ventoinhas que dá para acelerar: se esta placa-mãe deixa, o giro e o quanto além do normal.
     in property <bool> outdated;
+    in property <bool> fan-supported;
     in property <bool> fan-known;
     in property <int> fan-rpm;
     in property <int> fan-heat;
@@ -560,9 +639,12 @@ export component AppWindow inherits Window {
 
     in property <int> card-zones;
 
-    // Ajustes
+    // Ajustes. A seção aberta: 0 Aparência, 1 Luzes, 2 Ventoinhas, 3 Janela, 4 Sistema.
+    in-out property <int> section;
     in-out property <bool> autostart;
+    // 0 igual ao Windows, 1 claro, 2 escuro.
     in-out property <int> look;
+    in property <bool> windows-dark;
     in-out property <bool> tray;
     in-out property <bool> rest-with-screen;
     in-out property <int> on-exit;
@@ -572,6 +654,7 @@ export component AppWindow inherits Window {
     in property <string> folder;
     callback autostart-changed(bool);
     callback look-changed(int);
+    callback windows-colors-opened();
     callback tray-changed(bool);
     callback rest-changed(bool);
     callback on-exit-changed(int);
@@ -580,6 +663,37 @@ export component AppWindow inherits Window {
     callback window-restored();
     callback engine-restarted();
     callback folder-opened();
+
+    // Atualização. 0 nenhum diálogo, 1 Atualizações, 2 Novidades.
+    in-out property <int> dialog;
+    // O computador em 3D da tela da atualização.
+    in property <image> hero;
+    in property <int> update-state;
+    in property <string> update-version;
+    in property <string> update-detail;
+    in property <int> update-step;
+    in property <string> update-size;
+    in property <float> update-progress;
+    // O começo de cada mudança, para o cartão, e o texto inteiro, para a tela.
+    in property <[string]> update-changes;
+    in property <[string]> update-items;
+    // O cartão do canto está à mostra.
+    in-out property <bool> update-card;
+    in-out property <bool> check-updates;
+    in property <[ReleaseNote]> release-notes;
+    callback check-update();
+    callback apply-update();
+    callback update-later();
+    callback check-updates-changed(bool);
+    callback releases-opened();
+    // Com a instalação andando, o cartão fica no lugar da tela quando ela fecha.
+    changed dialog => {
+        if root.dialog == 1 {
+            root.update-card = false;
+        } else if root.dialog == 0 && (root.update-state == 4 || root.update-state == 5) {
+            root.update-card = true;
+        }
+    }
 
     VerticalLayout {
         // A barra de título do Kage: a logo, a pesquisa no meio e os botões. Arrastar move, dois cliques maximizam.
@@ -598,7 +712,7 @@ export component AppWindow inherits Window {
                     Image {
                         height: 22px;
                         width: self.height * 1918 / 402;
-                        source: Theme.dark ? @image-url("../../../assets/brand/logo-escuro.svg") : @image-url("../../../assets/brand/logo-claro.svg");
+                        source: Theme.tone > 0.5 ? @image-url("../../../assets/brand/logo-escuro.svg") : @image-url("../../../assets/brand/logo-claro.svg");
                         image-fit: contain;
                     }
                 }
@@ -678,6 +792,14 @@ export component AppWindow inherits Window {
                     }
                 }
                 SteadySwitch { checked <=> root.on; toggled(v) => { root.on-changed(v); } }
+                VerticalLayout {
+                    alignment: center;
+                    MoreMenu {
+                        found: root.update-state == 3;
+                        updates => { root.dialog = 1; if root.update-state == 0 { root.check-update(); } }
+                        news => { root.dialog = 2; }
+                    }
+                }
             }
         }
 
@@ -726,9 +848,8 @@ export component AppWindow inherits Window {
             if !root.editing: VerticalLayout {
                 width: 356px;
                 spacing: 12px;
-                Segmented {
-                    small: true;
-                    options: ["Simples", "Movimento", "Ambiente", "Som", "Meus"];
+                FamilyTabs {
+                    pulse: root.pulse;
                     selected <=> root.family;
                     changed(i) => { list.content-y = 0; root.family-changed(i); }
                 }
@@ -774,11 +895,11 @@ export component AppWindow inherits Window {
                 horizontal-stretch: 1;
                 spacing: 12px;
                 HorizontalLayout {
-                    height: 32px;
+                    height: 34px;
                     spacing: 8px;
                     for item[i] in root.sets: VerticalLayout {
                         alignment: center;
-                        Chip { text: item.name; active: item.active; clicked(wide) => { root.set-clicked(i, wide); } }
+                        Chip { text: item.name; active: item.active; kind: item.kind; glow: item.glow; clicked(wide) => { root.set-clicked(i, wide); } }
                     }
                     Rectangle { horizontal-stretch: 1; }
                     SecondaryButton { text: "Sincronizar tudo"; icon: @image-url("icons/link.svg"); enabled: !root.synced; clicked => { root.sync-all(); } }
@@ -1172,124 +1293,63 @@ export component AppWindow inherits Window {
         }
 
         // ---------- Ajustes ----------
-        if root.page == 2: Flickable {
+        if root.page == 2: SettingsPage {
             vertical-stretch: 1;
-            content-width: self.width;
-            content-height: sheet.preferred-height;
-            sheet := VerticalLayout {
-                width: parent.width;
-                padding: 24px;
-                padding-top: 6px;
-                spacing: 10px;
-                alignment: start;
-                SettingsSection {
-                    title: "Geral";
-                    SettingsCard {
-                        icon: @image-url("icons/play.svg");
-                        title: "Iniciar com o Windows";
-                        description: "Ao ligar o PC, as luzes voltam como você deixou, com o carrossel junto.";
-                        ToggleSwitch { checked <=> root.autostart; toggled(v) => { root.autostart-changed(v); } }
-                    }
-                    SettingsCard {
-                        icon: @image-url("icons/panel-bottom.svg");
-                        title: "Ícone da bandeja do sistema";
-                        description: "Atalho para ligar, desligar e trocar de preset sem abrir a janela.";
-                        ToggleSwitch { checked <=> root.tray; toggled(v) => { root.tray-changed(v); } }
-                    }
-                    SettingsCard {
-                        icon: @image-url("icons/moon.svg");
-                        title: "Aparência";
-                        Segmented { width: 240px; options: ["Escura", "Clara"]; selected <=> root.look; changed(i) => { root.look-changed(i); } }
-                    }
-                }
-                SettingsSection {
-                    title: "Luzes";
-                    SettingsCard {
-                        icon: @image-url("icons/monitor.svg");
-                        title: "Apagar com o monitor";
-                        description: "Quando o Windows desliga a tela, as luzes descansam junto.";
-                        ToggleSwitch { checked <=> root.rest-with-screen; toggled(v) => { root.rest-changed(v); } }
-                    }
-                    SettingsCard {
-                        icon: @image-url("icons/moon.svg");
-                        title: "Brilho à noite";
-                        description: root.night-level < 1 ? "Das " + root.night-from + "h às " + root.night-to + "h, as luzes ficam apagadas." : "Das " + root.night-from + "h às " + root.night-to + "h, as luzes ficam com " + Math.round(root.night-level) + "% do brilho.";
-                        ToggleSwitch { checked <=> root.night; toggled(v) => { root.night-changed(v); } }
-                    }
-                    if root.night: SettingsCard {
-                        indent: true;
-                        title: "Horário e intensidade";
-                        Stepper { text: root.night-from + "h"; moved(by) => { root.night-moved(0, by); } }
-                        Text { text: "até"; color: Theme.secondary; font-size: 13px; vertical-alignment: center; }
-                        Stepper { text: root.night-to + "h"; moved(by) => { root.night-moved(1, by); } }
-                        Rectangle { width: 12px; }
-                        RangeSlider { width: 180px; accessible-label: "Brilho à noite"; value: root.night-level; moved(v) => { root.night-level-changed(v); } released(v) => { root.night-level-changed(v); } }
-                    }
-                    SettingsCard {
-                        icon: @image-url("icons/power.svg");
-                        title: "Ao sair do Kage RGB";
-                        description: "O que fica nas luzes quando o programa se fecha ou o PC desliga.";
-                        Segmented { width: 240px; options: ["Manter a cor", "Apagar"]; selected <=> root.on-exit; changed(i) => { root.on-exit-changed(i); } }
-                    }
-                }
-                if !root.memory || root.outdated || root.fan-known: SettingsSection {
-                    title: "Ventoinhas";
-                    if root.fan-known: SettingsCard {
-                        icon: @image-url("icons/fan.svg");
-                        title: "Velocidade";
-                        description: "As do radiador e as que estiverem no mesmo conector: " + root.fan-rpm + " rpm, com o processador a " + root.fan-heat + " °C.";
-                        Text { width: 76px; text: speed.shown < 1 ? "Normal" : speed.shown > 99 ? "Máxima" : "+" + Math.round(speed.shown) + "%"; color: Theme.secondary; font-size: 13px; horizontal-alignment: right; vertical-alignment: center; }
-                        speed := RangeSlider { width: 220px; accessible-label: "Velocidade das ventoinhas"; value: root.boost; moved(v) => { root.boost-changed(v); } released(v) => { root.boost-changed(v); } }
-                    }
-                    if !root.fan-known: SettingsCard {
-                        icon: @image-url("icons/fan.svg");
-                        title: "Velocidade";
-                        description: "O Windows pede a sua permissão uma vez.";
-                        SecondaryButton { text: root.memory-busy ? "Ativando" : "Ativar"; enabled: !root.memory-busy; clicked => { root.memory-wanted(); } }
-                    }
-                }
-                SettingsSection {
-                    title: "Janela";
-                    SettingsCard {
-                        icon: @image-url("icons/app-window.svg");
-                        title: "Onde a janela abre";
-                        description: root.opening == 0 ? "No mesmo lugar e com o mesmo tamanho que você deixou." : "No meio da tela, com o último tamanho que você deixou.";
-                        Segmented { width: 300px; options: ["Onde eu deixei", "No meio da tela"]; selected <=> root.opening; changed(i) => { root.opening-changed(i); } }
-                    }
-                    SettingsCard {
-                        icon: @image-url("icons/move.svg");
-                        title: "Tamanho";
-                        description: root.is-maximized ? "Maximizada" : root.window-size;
-                        SecondaryButton { icon: @image-url("icons/crosshair.svg"); text: "Centralizar"; enabled: !root.is-maximized; clicked => { root.window-centered(); } }
-                        SecondaryButton { icon: @image-url("icons/rotate-ccw.svg"); text: "Voltar ao padrão"; clicked => { root.window-restored(); } }
-                    }
-                }
-                SettingsSection {
-                    title: "Sistema";
-                    SettingsCard {
-                        icon: @image-url("icons/cpu.svg");
-                        title: root.engine-running ? "Motor ativo" : "Motor parado";
-                        description: "É ele que pinta as luzes, com a janela aberta ou fechada.";
-                        SecondaryButton { icon: root.engine-running ? @image-url("icons/refresh-cw.svg") : @image-url("icons/play.svg"); text: root.engine-running ? "Reiniciar" : "Iniciar"; clicked => { root.engine-restarted(); } }
-                    }
-                    SettingsCard {
-                        icon: @image-url("icons/folder-cog.svg");
-                        title: "Pasta de dados";
-                        description: root.folder;
-                        SecondaryButton { text: "Abrir pasta"; clicked => { root.folder-opened(); } }
-                    }
-                    SettingsCard {
-                        icon: @image-url("icons/info.svg");
-                        title: "Kage RGB " + root.version;
-                        description: "Ícones do Lucide (licença ISC).";
-                    }
-                }
-            }
+            section <=> root.section;
+            covered: root.dialog != 0 || root.search-text != "";
+            look <=> root.look;
+            windows-dark: root.windows-dark;
+            look-changed(i) => { root.look-changed(i); }
+            windows-colors => { root.windows-colors-opened(); }
+            rest-with-screen <=> root.rest-with-screen;
+            rest-changed(v) => { root.rest-changed(v); }
+            on-exit <=> root.on-exit;
+            on-exit-changed(i) => { root.on-exit-changed(i); }
+            night <=> root.night;
+            night-from: root.night-from;
+            night-to: root.night-to;
+            night-level: root.night-level;
+            night-changed(v) => { root.night-changed(v); }
+            night-moved(end, by) => { root.night-moved(end, by); }
+            night-level-changed(v) => { root.night-level-changed(v); }
+            helper: root.memory;
+            outdated: root.outdated;
+            asking: root.memory-busy;
+            fan-supported: root.fan-supported;
+            fan-known: root.fan-known;
+            fan-rpm: root.fan-rpm;
+            fan-heat: root.fan-heat;
+            boost: root.boost;
+            boost-changed(v) => { root.boost-changed(v); }
+            helper-wanted => { root.memory-wanted(); }
+            opening <=> root.opening;
+            opening-changed(i) => { root.opening-changed(i); }
+            maximized: root.is-maximized;
+            window-size: root.window-size;
+            window-centered => { root.window-centered(); }
+            window-restored => { root.window-restored(); }
+            autostart <=> root.autostart;
+            autostart-changed(v) => { root.autostart-changed(v); }
+            tray <=> root.tray;
+            tray-changed(v) => { root.tray-changed(v); }
+            engine-running: root.engine-running;
+            engine-restarted => { root.engine-restarted(); }
+            folder: root.folder;
+            folder-opened => { root.folder-opened(); }
+            version: root.version;
+            newer: root.update-state == 3 ? root.update-version : "";
+            updates => { root.dialog = 1; if root.update-state == 0 { root.check-update(); } }
+            news => { root.dialog = 2; }
         }
     }
 
     // O que a pesquisa achou, embaixo da caixa. Clicar fora fecha.
-    if root.search-text != "": TouchArea { y: 40px; height: parent.height - 40px; clicked => { root.close-search(); } }
+    if root.search-text != "": TouchArea {
+        y: 40px;
+        height: parent.height - 40px;
+        clicked => { root.close-search(); }
+        scroll-event(e) => { accept }
+    }
     if root.search-text != "": Rectangle {
         x: (parent.width - self.width) / 2;
         y: 42px;
@@ -1321,6 +1381,70 @@ export component AppWindow inherits Window {
             Text { x: 42px; width: parent.width - 190px; text: item.name; color: Theme.text; font-size: 14px; overflow: elide; }
             Text { x: parent.width - self.width - 12px; text: item.place; color: Theme.muted; font-size: 12px; }
             line := TouchArea { mouse-cursor: pointer; clicked => { root.open-found(i); } }
+        }
+    }
+
+    if root.update-card && root.dialog == 0: UpdateCard {
+        x: parent.width - self.width - 24px;
+        y: parent.height - self.height - 24px;
+        state: root.update-state;
+        version: root.update-version;
+        current: root.version;
+        step: root.update-state == 4 ? "Baixando · " + Math.round(root.update-progress * 100) + "%" : root.update-step == 1 ? "Conferindo…" : root.update-step == 2 ? "Testando…" : "Reabrindo…";
+        detail: root.update-state == 4 ? root.update-size : root.update-detail;
+        progress: root.update-progress;
+        changes: root.update-changes;
+        install => { root.dialog = 1; root.apply-update(); }
+        later => { root.update-later(); }
+        close => { root.update-card = false; }
+    }
+
+    if root.dialog != 0: Rectangle {
+        // A barra de título fica livre, para a janela continuar podendo ser movida e fechada.
+        y: 40px;
+        height: parent.height - 40px;
+        background: Theme.overlay;
+        FocusScope {
+            init => { self.focus(); }
+            key-pressed(e) => {
+                if e.text == Key.Escape {
+                    root.dialog = 0;
+                    return accept;
+                }
+                reject
+            }
+            // A roda do mouse para aqui: nada atrás anda.
+            TouchArea {
+                clicked => { root.dialog = 0; }
+                scroll-event(e) => { accept }
+            }
+            if root.dialog == 1: UpdatesDialog {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                state: root.update-state;
+                step: root.update-step;
+                picture: root.hero;
+                version: root.update-version;
+                current: root.version;
+                detail: root.update-detail;
+                size: root.update-size;
+                changes: root.update-items;
+                progress: root.update-progress;
+                auto <=> root.check-updates;
+                look => { root.check-update(); }
+                install => { root.apply-update(); }
+                auto-changed(v) => { root.check-updates-changed(v); }
+                releases => { root.releases-opened(); }
+                news => { root.dialog = 2; }
+                close => { root.dialog = 0; }
+            }
+            if root.dialog == 2: NewsDialog {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                notes: root.release-notes;
+                current: root.version;
+                close => { root.dialog = 0; }
+            }
         }
     }
 

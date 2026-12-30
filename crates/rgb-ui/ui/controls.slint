@@ -289,14 +289,13 @@ export component SettingsCard inherits Rectangle {
     in property <image> icon;
     in property <string> title;
     in property <string> description;
-    in property <bool> indent;
     min-height: 68px;
     background: Theme.card;
     border-width: 1px;
     border-color: Theme.stroke;
     border-radius: 4px;
     HorizontalLayout {
-        padding-left: root.indent ? 58px : 18px;
+        padding-left: 18px;
         padding-right: 16px;
         padding-top: 10px;
         padding-bottom: 10px;
@@ -369,14 +368,6 @@ export component SectionHeader inherits Text {
     vertical-alignment: center;
 }
 
-// Grupo de cartões, com o título em cima.
-export component SettingsSection inherits VerticalLayout {
-    in property <string> title;
-    spacing: 4px;
-    SectionHeader { text: root.title; }
-    @children
-}
-
 // Linha de abas: a barrinha pega o ícone e a palavra da aba selecionada e desliza até a próxima.
 export component TabRow inherits Rectangle {
     in property <length> bar-x;
@@ -439,6 +430,65 @@ export component TopTab inherits Rectangle {
     }
     touch := TouchArea {
         enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Menu lateral: o fundo e a barrinha do item selecionado deslizam juntos até o próximo.
+export component NavList inherits Rectangle {
+    in property <int> selected;
+    vertical-stretch: 0;
+    // Itens de 40 px com 2 px entre eles. Fica por baixo deles.
+    Rectangle {
+        y: root.selected * 42px;
+        height: 40px;
+        border-radius: 4px;
+        background: Theme.selected;
+        animate y { duration: Theme.slide; easing: ease-in-out; }
+        Rectangle {
+            x: 0;
+            width: 3px;
+            height: 16px;
+            border-radius: 2px;
+            background: Theme.accent-text;
+        }
+    }
+    VerticalLayout {
+        spacing: 2px;
+        @children
+    }
+}
+
+export component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> active;
+    callback clicked;
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    height: 40px;
+    border-radius: 4px;
+    // O fundo do selecionado é do NavList.
+    background: !root.active && touch.has-hover ? Theme.card-hover : transparent;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: Theme.text;
+            font-size: 14px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    touch := TouchArea {
         clicked => { root.clicked(); }
     }
 }

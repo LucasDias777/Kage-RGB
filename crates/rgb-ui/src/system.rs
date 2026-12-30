@@ -3,21 +3,24 @@
 use std::{mem, ptr};
 
 use rgb_core::state::ENGINE_CLASS;
-use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{CloseHandle, HWND, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
-use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW};
-use windows_sys::Win32::System::Threading::{CreateMutexW, INFINITE, WaitForSingleObject};
+use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW};
+use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+use windows_sys::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 use windows_sys::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHDefExtractIconW, SHELLEXECUTEINFOW, ShellExecuteExW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, ICON_BIG, ICON_SMALL, IsIconic, PostMessageW, SW_HIDE, SW_RESTORE, SendMessageW, SetForegroundWindow, ShowWindow, WM_CLOSE, WM_SETICON,
+    FindWindowW, ICON_BIG, ICON_SMALL, IsIconic, PostMessageW, SW_HIDE, SendMessageW, WM_CLOSE, WM_SETICON,
 };
 
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_NAME: &str = "Kage RGB";
+/// Onde o Windows guarda o modo claro ou escuro dos aplicativos.
+const COLORS: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 /// Programas que mandam no mesmo controlador: com dois ao mesmo tempo, a luz pisca entre um e outro.
 const RIVALS: [(&str, &str); 4] = [("rgbfusion.exe", "RGB Fusion"), ("selledv2.exe", "RGB Fusion"), ("openrgb.exe", "OpenRGB"), ("signalrgb.exe", "SignalRGB")];
 
-fn wide(text: &str) -> Vec<u16> {
+pub fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
 }
 
@@ -31,26 +34,7 @@ pub fn title() -> &'static str {
     if rehearsal() { "Kage RGB (ensaio)" } else { "Kage RGB" }
 }
 
-/// `false`: já há uma janela do Kage RGB, e ela veio para a frente.
-pub fn only_one() -> bool {
-    if rehearsal() {
-        return true;
-    }
-    unsafe {
-        CreateMutexW(ptr::null(), 0, wide("KageRgbJanela").as_ptr());
-        if GetLastError() != ERROR_ALREADY_EXISTS {
-            return true;
-        }
-        let window = window();
-        if !window.is_null() {
-            ShowWindow(window, SW_RESTORE);
-            SetForegroundWindow(window);
-        }
-        false
-    }
-}
-
-fn window() -> HWND {
+pub fn window() -> HWND {
     unsafe { FindWindowW(wide("Window Class").as_ptr(), wide(title()).as_ptr()) }
 }
 
@@ -152,6 +136,13 @@ pub fn set_autostart(on: bool) {
     }
 }
 
+/// O Windows pede aplicativos escuros. Sem a resposta dele, vale o claro, como no próprio Windows.
+pub fn windows_dark() -> bool {
+    let (mut light, mut size) = (1u32, size_of::<u32>() as u32);
+    let got = unsafe { RegGetValueW(HKEY_CURRENT_USER, wide(COLORS).as_ptr(), wide("AppsUseLightTheme").as_ptr(), RRF_RT_REG_DWORD, ptr::null_mut(), (&raw mut light).cast(), &mut size) };
+    got == 0 && light == 0
+}
+
 /// O programa mudou de pasta: o início com o Windows aponta para o motor daqui.
 pub fn mend_autostart() {
     if autostart() && !rehearsal() {
@@ -178,4 +169,11 @@ pub fn rival() -> Option<&'static str> {
         CloseHandle(list);
         found
     }
+}
+
+/// A hora de agora, como no relógio da barra de tarefas.
+pub fn clock() -> String {
+    let mut now = unsafe { mem::zeroed() };
+    unsafe { GetLocalTime(&mut now) };
+    format!("{:02}:{:02}", now.wHour, now.wMinute)
 }

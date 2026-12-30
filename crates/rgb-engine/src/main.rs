@@ -11,6 +11,7 @@ use std::sync::mpsc::Sender;
 use std::{mem, ptr};
 
 use lights::Order;
+use rgb_core::release::{Ask, Known, LOOK_ARG, OPEN_ARG, is_newer};
 use rgb_core::state::{ENGINE_CLASS, MSG_FANS, MSG_FIND, MSG_MEMORY, MSG_RELOAD};
 use rgb_core::{Config, Effect, Family, now};
 use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM};
@@ -22,8 +23,8 @@ use windows_sys::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW, GetSystemMetrics,
     DEVICE_NOTIFY_WINDOW_HANDLE, HMENU, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, MF_CHECKED, MF_POPUP, MF_SEPARATOR, MF_STRING, MSG, PBT_APMRESUMEAUTOMATIC, PBT_POWERSETTINGCHANGE, PostMessageW, PostQuitMessage,
-    RegisterClassW, RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, SetMenuDefaultItem, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
-    WM_CLOSE, WM_DESTROY, WM_ENDSESSION, WM_LBUTTONDBLCLK, WM_NULL, WM_POWERBROADCAST, WM_RBUTTONUP, WNDCLASSW, WS_OVERLAPPED,
+    RegisterClassW, RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, SetMenuDefaultItem, SetTimer, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
+    WM_CLOSE, WM_DESTROY, WM_ENDSESSION, WM_LBUTTONDBLCLK, WM_NULL, WM_POWERBROADCAST, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_OVERLAPPED,
 };
 
 /// WM_APP + 48: o ícone da bandeja.
@@ -32,9 +33,14 @@ const ID_OPEN: usize = 1;
 const ID_ON: usize = 2;
 const ID_EXIT: usize = 3;
 const ID_CAROUSEL: usize = 4;
+const ID_UPDATE: usize = 5;
 const ID_EFFECT: usize = 100;
 const ID_OWN: usize = 500;
 const ID_PRESET: usize = 1000;
+/// Procurar versão nova: um pouco depois de o PC ligar e, daí em diante, a cada 12 horas.
+const LOOK: usize = 1;
+const FIRST_LOOK: u32 = 30_000;
+const NEXT_LOOK: u32 = 12 * 60 * 60 * 1000;
 
 struct App {
     orders: Sender<Order>,
@@ -72,6 +78,7 @@ fn main() {
         let window = CreateWindowExW(0, class.as_ptr(), class.as_ptr(), WS_OVERLAPPED, 0, 0, 0, 0, ptr::null_mut(), ptr::null_mut(), instance, ptr::null());
         show_tray(window, shown);
         RegisterPowerSettingNotification(window, &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
+        SetTimer(window, LOOK, FIRST_LOOK, None);
         let mut msg: MSG = mem::zeroed();
         while GetMessageW(&mut msg, ptr::null_mut(), 0, 0) > 0 {
             DispatchMessageW(&msg);
@@ -106,7 +113,14 @@ unsafe extern "system" fn events(window: HWND, msg: u32, wparam: WPARAM, lparam:
         MSG_FIND => order(Order::Find(wparam)),
         MSG_MEMORY => order(Order::Memory),
         MSG_FANS => order(Order::Look),
-        MSG_TRAY if lparam as u32 == WM_LBUTTONDBLCLK => open_window(),
+        WM_TIMER if wparam == LOOK => {
+            unsafe { SetTimer(window, LOOK, NEXT_LOOK, None) };
+            // Quem vai à internet é a janela, sem aparecer: o motor não precisa carregar isso para sempre.
+            if Config::load(&Config::path()).check_updates {
+                open_window(&[LOOK_ARG]);
+            }
+        }
+        MSG_TRAY if lparam as u32 == WM_LBUTTONDBLCLK => open_window(&[]),
         MSG_TRAY if lparam as u32 == WM_RBUTTONUP => menu(window),
         WM_POWERBROADCAST if wparam as u32 == PBT_APMRESUMEAUTOMATIC => order(Order::Reopen),
         WM_POWERBROADCAST if wparam as u32 == PBT_POWERSETTINGCHANGE => {
@@ -156,9 +170,9 @@ fn tray(window: HWND, what: u32) {
     }
 }
 
-fn open_window() {
+fn open_window(args: &[&str]) {
     if let Ok(me) = std::env::current_exe() {
-        let _ = std::process::Command::new(me.with_file_name("kage-rgb.exe")).spawn();
+        let _ = std::process::Command::new(me.with_file_name("kage-rgb.exe")).args(args).spawn();
     }
 }
 
@@ -202,6 +216,9 @@ fn menu(window: HWND) {
         }
         AppendMenuW(root, MF_POPUP, effects as usize, wide("Efeito em tudo").as_ptr());
         AppendMenuW(root, MF_SEPARATOR, 0, ptr::null());
+        let latest = Known::load().latest;
+        let found = is_newer(&latest, env!("CARGO_PKG_VERSION"));
+        add(root, ID_UPDATE, &if found { format!("Instalar a versão {latest}") } else { "Atualizações".into() }, false);
         add(root, ID_EXIT, "Sair", false);
         let mut at = POINT { x: 0, y: 0 };
         GetCursorPos(&mut at);
@@ -213,7 +230,8 @@ fn menu(window: HWND) {
         picked as usize
     };
     match picked {
-        ID_OPEN => open_window(),
+        ID_OPEN => open_window(&[]),
+        ID_UPDATE => open_window(&[OPEN_ARG, Ask::Updates.arg()]),
         ID_EXIT => unsafe {
             DestroyWindow(window);
         },

@@ -1,5 +1,6 @@
 //! A pesquisa da barra de título: efeitos, presets, peças e ajustes, sem ligar para acento nem maiúscula.
 
+use rgb_core::release::Ask;
 use rgb_core::{Config, Effect, Family};
 
 use crate::catalog::ITEMS;
@@ -13,6 +14,10 @@ pub enum Found {
     /// Um componente do computador, para ver a ficha dele.
     Item(usize),
     Page(i32),
+    /// Uma seção dos Ajustes.
+    Setting(i32),
+    /// Uma tela que abre por cima: Atualizações ou Novidades.
+    Ask(Ask),
 }
 
 pub struct Hit {
@@ -23,23 +28,24 @@ pub struct Hit {
 }
 
 const MOST: usize = 10;
-/// O que há em cada página, com outras palavras que a pessoa pode usar.
-const PLACES: [(&str, &str, i32); 15] = [
-    ("Iniciar com o Windows", "ligar boot começar", 2),
-    ("Ícone da bandeja", "relogio menu", 2),
-    ("Aparência escura ou clara", "tema cor janela", 2),
-    ("Apagar com o monitor", "tela descanso desligar", 2),
-    ("Brilho à noite", "horario noturno escurecer intensidade", 2),
-    ("Velocidade das ventoinhas", "rotacao rpm acelerar cooler fan radiador temperatura", 2),
-    ("Ao sair do Kage RGB", "fechar desligar", 2),
-    ("Onde a janela abre", "posicao tamanho centralizar", 2),
-    ("Motor das luzes", "reiniciar", 2),
-    ("Pasta de dados", "configuração arquivo", 2),
-    ("Carrossel", "trocar sozinho alternar roda", 3),
-    ("Conectores D_LED1 e D_LED2", "montagem cabo placa-mae", 1),
-    ("Quantidade de LEDs", "montagem", 1),
-    ("Controlador das ventoinhas", "repete sinal coolmoon montagem", 1),
-    ("Memória RAM", "ativar pentes montagem", 1),
+/// O que há em cada página, com outras palavras que a pessoa pode usar. As seções dos Ajustes, na ordem do menu delas.
+const PLACES: [(&str, &str, Found); 16] = [
+    ("Tema claro ou escuro", "aparencia cor janela windows sistema", Found::Setting(0)),
+    ("Apagar com o monitor", "tela descanso desligar", Found::Setting(1)),
+    ("Ao sair do Kage RGB", "fechar desligar", Found::Setting(1)),
+    ("Brilho à noite", "horario noturno escurecer intensidade", Found::Setting(1)),
+    ("Velocidade das ventoinhas", "rotacao rpm acelerar cooler fan radiador temperatura", Found::Setting(2)),
+    ("Onde a janela abre", "posicao centralizar", Found::Setting(3)),
+    ("Tamanho da janela", "centralizar padrao maximizar", Found::Setting(3)),
+    ("Iniciar com o Windows", "ligar boot começar", Found::Setting(4)),
+    ("Ícone da bandeja", "relogio menu", Found::Setting(4)),
+    ("Motor das luzes", "reiniciar", Found::Setting(4)),
+    ("Pasta de dados", "configuração arquivo", Found::Setting(4)),
+    ("Carrossel", "trocar sozinho alternar roda", Found::Page(3)),
+    ("Conectores D_LED1 e D_LED2", "montagem cabo placa-mae", Found::Page(1)),
+    ("Quantidade de LEDs", "montagem", Found::Page(1)),
+    ("Controlador das ventoinhas", "repete sinal coolmoon montagem", Found::Page(1)),
+    ("Memória RAM", "ativar pentes montagem", Found::Page(1)),
 ];
 
 pub fn plain(text: &str) -> String {
@@ -109,9 +115,11 @@ pub fn search(config: &Config, text: &str) -> Vec<Hit> {
     for (i, item) in ITEMS.iter().enumerate() {
         add(Found::Item(i), item.name, &format!("{} {}", item.kind, item.words), item.kind);
     }
-    for (name, more, page) in PLACES {
-        add(Found::Page(page), name, more, match page { 1 => "Montagem", 3 => "Presets", _ => "Ajustes" });
+    for (name, more, what) in PLACES {
+        add(what, name, more, match what { Found::Page(1) => "Montagem", Found::Page(_) => "Presets", _ => "Ajustes" });
     }
+    add(Found::Ask(Ask::Updates), "Atualizações", "versao nova atualizar update instalar", "Kage RGB");
+    add(Found::Ask(Ask::News), "Novidades", "versao mudou historico", "Kage RGB");
     // Na mesma força, fica a ordem em que entraram.
     hits.sort_by_key(|(rank, _)| *rank);
     hits.into_iter().map(|(_, h)| h).take(MOST).collect()
@@ -134,9 +142,19 @@ mod tests {
         assert!(names("ventoinha").contains(&"Exaustor".to_string()));
         assert!(names("fogo").iter().any(|n| n == "Fogo"));
         assert!(names("ssd").iter().filter(|n| n.contains("TB")).count() == 2);
+        assert!(names("versao").contains(&"Atualizações".to_string()) && names("novi") == ["Novidades"]);
         assert!(names("5800").contains(&"AMD Ryzen 7 5800XT".to_string()));
         assert!(names("").is_empty() && names("   ").is_empty() && names("xyzxyz").is_empty());
         assert!(names("a").len() == MOST);
+    }
+
+    #[test]
+    fn cada_ajuste_leva_a_secao_dele() {
+        let section = |text: &str| search(&Config::default(), text).into_iter().find_map(|h| if let Found::Setting(at) = h.what { Some(at) } else { None });
+        for (text, at) in [("tema", 0), ("aparência", 0), ("noite", 1), ("rpm", 2), ("tamanho da janela", 3), ("bandeja", 4)] {
+            assert_eq!(section(text), Some(at), "{text}");
+        }
+        assert_eq!(section("carrossel"), None);
     }
 
     #[test]

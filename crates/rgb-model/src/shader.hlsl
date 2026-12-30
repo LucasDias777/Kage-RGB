@@ -150,11 +150,17 @@ float4 shade(Point i, out float cover) {
         float2 p = i.uv; float zig = abs(frac(p.y / 6.0) - 0.5) * 3.2;
         shadow = lerp(0.12, 1.5, stripes(p.x + zig, 1.9, 0.45));
     } else if (pattern == 4) {
-        // A trança dos tubos: fios que se cruzam e, a cada cruzamento, um ponto claro.
-        float2 p = i.uv; float q = 2.6;
-        float a = stripes(p.x + p.y * 0.8, q, 0.62), b = stripes(p.x - p.y * 0.8, q, 0.62);
-        shadow = 0.45 + 0.75 * max(a, b) * lerp(0.7, 1.35, abs(a - b));
-        color *= shadow; rough = 0.42;
+        // A trança dos tubos: cada feixe de fios passa por cima de dois e por baixo de dois, o que desenha um V ao longo do tubo.
+        float2 g = float2(i.uv.x * 0.62 + i.uv.y, i.uv.x * 0.62 - i.uv.y) / 1.95;
+        float2 c = floor(g), f = g - c - 0.5;
+        bool over = frac((c.x + c.y) * 0.25) < 0.49;
+        float across = over ? f.x : f.y, along = over ? f.y : f.x;
+        float w = max(length(ddx(g)), length(ddy(g)));
+        float strand = pow(saturate(cos(across * 3.1416)), 0.75) * (0.72 + 0.28 * cos(along * 3.1416)) * (over ? 1.18 : 0.86);
+        // Os fios finos de dentro do feixe, só de perto.
+        strand *= 1 - 0.22 * (0.5 + 0.5 * cos(across * 25.13)) * saturate(1 - w * 7);
+        shadow = lerp(0.22 + 1.15 * strand, 0.82, smoothstep(0.30, 0.85, w));
+        color *= shadow; rough = 0.36;
     } else if (pattern == 5) {
         float w = fwidth(i.uv.y);
         shadow = 1 + (hash(float2(floor(i.uv.y * 4), 3)) - 0.5) * 0.35 * saturate(0.6 - w);
@@ -165,6 +171,12 @@ float4 shade(Point i, out float cover) {
         float w = max(length(ddx(p)), length(ddy(p)));
         float d = max(abs(f.x - 0.5) * 1.7 + (f.y - 0.80), 0.20 - f.y);
         shadow = lerp(1 - cut(d, w) * 0.93, 0.62, smoothstep(0.35, 0.9, w));
+    } else if (pattern == 10) {
+        // Os furos dos pinos do soquete: um por milímetro. De longe viram um cinza só, sem chuvisco.
+        float2 p = i.uv, q = abs(p - floor(p + 0.5));
+        float w = max(length(ddx(p)), length(ddy(p)));
+        float d = max(max(q.x, q.y) - 0.32, (q.x + q.y) * 0.7071 - 0.36);
+        shadow = lerp(1 - cut(d, w) * 0.94, 0.62, smoothstep(0.35, 0.9, w));
     }
 
     float ndv = saturate(dot(n, v));

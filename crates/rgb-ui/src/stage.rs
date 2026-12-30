@@ -11,8 +11,11 @@ use crate::catalog::{Focus, ITEMS, item_of};
 
 /// O gabinete inteiro, visto da porta e um pouco da frente.
 const WHOLE: Camera = Camera { target: [0.0, 0.0, 207.0], around: 32.0, above: 11.0, distance: 1360.0 };
+const INSIDE: Camera = Camera { target: [-30.0, 0.0, 205.0], around: 24.0, above: 9.0, distance: 1330.0 };
 /// O fundo da tela atrás dele, o mesmo do quadro na janela (#1a1a1b).
 const BACK: [f32; 3] = [0.102, 0.102, 0.106];
+/// O fundo da faixa da atualização (#131314).
+const HERO_BACK: [f32; 3] = [0.0745, 0.0745, 0.0784];
 /// Voltas por segundo das ventoinhas. As de verdade giram tanto que as pás somem.
 const SPIN: f32 = 0.4;
 /// Quão firme a câmera segue: voando até uma peça e sendo levada pelo mouse.
@@ -197,6 +200,12 @@ impl Stage {
         self.go(Focus::item(at.rem_euclid(ITEMS.len() as i32) as usize));
     }
 
+    /// Sem componente nenhum em foco, mas de porta aberta e mais de perto: é onde estão as luzes do gabinete.
+    pub fn open_up(&mut self) {
+        (self.focus, self.open) = (None, true);
+        self.fly(INSIDE);
+    }
+
     pub fn leave(&mut self) {
         self.focus = None;
         self.open = false;
@@ -365,6 +374,24 @@ impl Stage {
         let mut picture = SharedPixelBuffer::<Rgb8Pixel>::new(size.0, size.1);
         self.viewer.as_mut()?.draw(&scene, size, bytes(picture.make_mut_slice())).ok()?;
         Some(Image::from_rgb8(picture))
+    }
+
+    /// O gabinete na faixa larga da tela de atualização: mais de perto, à direita das letras, girando devagar de um lado para o
+    /// outro.
+    pub fn hero(&mut self, config: &Config, leds: &[(u32, Vec<Color>)], size: (u32, u32), time: f64) -> Option<Image> {
+        self.viewer()?;
+        self.shine(config, leds);
+        let camera = Camera { target: [0.0, 0.0, 214.0], around: 36.0 + 15.0 * (time * 0.42).sin() as f32, above: 8.0, distance: 1230.0 };
+        let spin = (time * f64::from(SPIN)).fract() as f32;
+        let scene = Scene { camera, back: HERO_BACK, leds: &self.leds, pieces: &[Mood::default(); PIECES], spin, door: 0.0, alone: 0.0, aside: 0.44, scale: 1.0 };
+        let mut picture = SharedPixelBuffer::<Rgb8Pixel>::new(size.0, size.1);
+        self.viewer.as_mut()?.draw(&scene, size, bytes(picture.make_mut_slice())).ok()?;
+        Some(Image::from_rgb8(picture))
+    }
+
+    /// Devolve a placa de vídeo. Antes de o programa sair, e não durante.
+    pub fn close(&mut self) {
+        (self.viewer, self.broken) = (None, true);
     }
 
     /// Longe das páginas com o gabinete, a memória de vídeo do tamanho da janela é devolvida.

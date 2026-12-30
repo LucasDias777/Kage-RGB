@@ -18,7 +18,7 @@
 <p>
   <img alt="Windows 10 e 11" src="https://img.shields.io/badge/Windows-10_|_11-0078D4?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTEgMWgxMC40djEwLjRIMXpNMTIuNiAxSDIzdjEwLjRIMTIuNnpNMSAxMi42aDEwLjRWMjNIMXpNMTIuNiAxMi42SDIzVjIzSDEyLjZ6Ii8%2BPC9zdmc%2B" />
   <img alt="Rust" src="https://img.shields.io/badge/Rust-2024-CE422B?style=for-the-badge&logo=rust&logoColor=white" />
-  <img alt="Versão 0.8.0" src="https://img.shields.io/badge/Vers%C3%A3o-0.8.0-00c46a?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjI0IDI0IDIwOCAyMDgiPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDAgMTI4IDEyOCkiIGZpbGw9IiNGRjUwMTAiIGQ9Ik05MSAxMDdDODEgOTQgODAgNzEgODYgNTRDODkgNDYgOTQgNDIgMTAzIDM5TDE0NSAyNkMxNTYgMjMgMTY0IDI2IDE3MiAzMkMxODIgNDAgMTkxIDUzIDE5NiA2N0MxOTkgNzYgMTk0IDgzIDE4NCA4M0MxNTAgODEgMTI2IDg1IDEwNSAxMDdDMTAxIDExMSA5NSAxMTIgOTEgMTA3WiIvPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDEyMCAxMjggMTI4KSIgZmlsbD0iIzJBRUE5MyIgZD0iTTkxIDEwN0M4MSA5NCA4MCA3MSA4NiA1NEM4OSA0NiA5NCA0MiAxMDMgMzlMMTQ1IDI2QzE1NiAyMyAxNjQgMjYgMTcyIDMyQzE4MiA0MCAxOTEgNTMgMTk2IDY3QzE5OSA3NiAxOTQgODMgMTg0IDgzQzE1MCA4MSAxMjYgODUgMTA1IDEwN0MxMDEgMTExIDk1IDExMiA5MSAxMDdaIi8%2BPHBhdGggdHJhbnNmb3JtPSJyb3RhdGUoMjQwIDEyOCAxMjgpIiBmaWxsPSIjNDY4QUZGIiBkPSJNOTEgMTA3QzgxIDk0IDgwIDcxIDg2IDU0Qzg5IDQ2IDk0IDQyIDEwMyAzOUwxNDUgMjZDMTU2IDIzIDE2NCAyNiAxNzIgMzJDMTgyIDQwIDE5MSA1MyAxOTYgNjdDMTk5IDc2IDE5NCA4MyAxODQgODNDMTUwIDgxIDEyNiA4NSAxMDUgMTA3QzEwMSAxMTEgOTUgMTEyIDkxIDEwN1oiLz48Y2lyY2xlIGN4PSIxMjgiIGN5PSIxMjgiIHI9IjIyIiBmaWxsPSIjRkZGOEYwIi8%2BPC9zdmc%2B" />
+  <img alt="Versão 0.9.0" src="https://img.shields.io/badge/Vers%C3%A3o-0.9.0-00c46a?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjI0IDI0IDIwOCAyMDgiPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDAgMTI4IDEyOCkiIGZpbGw9IiNGRjUwMTAiIGQ9Ik05MSAxMDdDODEgOTQgODAgNzEgODYgNTRDODkgNDYgOTQgNDIgMTAzIDM5TDE0NSAyNkMxNTYgMjMgMTY0IDI2IDE3MiAzMkMxODIgNDAgMTkxIDUzIDE5NiA2N0MxOTkgNzYgMTk0IDgzIDE4NCA4M0MxNTAgODEgMTI2IDg1IDEwNSAxMDdDMTAxIDExMSA5NSAxMTIgOTEgMTA3WiIvPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDEyMCAxMjggMTI4KSIgZmlsbD0iIzJBRUE5MyIgZD0iTTkxIDEwN0M4MSA5NCA4MCA3MSA4NiA1NEM4OSA0NiA5NCA0MiAxMDMgMzlMMTQ1IDI2QzE1NiAyMyAxNjQgMjYgMTcyIDMyQzE4MiA0MCAxOTEgNTMgMTk2IDY3QzE5OSA3NiAxOTQgODMgMTg0IDgzQzE1MCA4MSAxMjYgODUgMTA1IDEwN0MxMDEgMTExIDk1IDExMiA5MSAxMDdaIi8%2BPHBhdGggdHJhbnNmb3JtPSJyb3RhdGUoMjQwIDEyOCAxMjgpIiBmaWxsPSIjNDY4QUZGIiBkPSJNOTEgMTA3QzgxIDk0IDgwIDcxIDg2IDU0Qzg5IDQ2IDk0IDQyIDEwMyAzOUwxNDUgMjZDMTU2IDIzIDE2NCAyNiAxNzIgMzJDMTgyIDQwIDE5MSA1MyAxOTYgNjdDMTk5IDc2IDE5NCA4MyAxODQgODNDMTUwIDgxIDEyNiA4NSAxMDUgMTA3QzEwMSAxMTEgOTUgMTEyIDkxIDEwN1oiLz48Y2lyY2xlIGN4PSIxMjgiIGN5PSIxMjgiIHI9IjIyIiBmaWxsPSIjRkZGOEYwIi8%2BPC9zdmc%2B" />
   <img alt="Feito com Slint" src="https://img.shields.io/badge/Feito_com-Slint-2379F4?style=for-the-badge&logo=slint&logoColor=white" />
 </p>
 
@@ -72,6 +72,7 @@
 | **Presets e carrossel** | Guarde a aparência inteira com um nome e volte a ela com um clique, ou deixe os presets trocarem sozinhos, de 30 segundos a 1 hora |
 | **Velocidade das ventoinhas** | Acelera as do conector SYS_FAN1, com o giro e a temperatura do processador ao vivo. Só do normal para cima: a placa-mãe continua regulando pela temperatura, e a bomba do watercooler fica de fora |
 | **Montagem** | Um teste acende cada conector com uma cor, para descobrir o que está ligado em qual |
+| **Atualização pelo app** | Procura versão nova sozinho, mostra o que muda e instala com um clique. A tela Novidades conta o que entrou em cada versão |
 | **Pesquisa** | Acha efeito, preset, peça ou ajuste pelo nome, direto na barra de título |
 | **Ícone na bandeja** | Liga, desliga, troca o preset ou o efeito e aciona o carrossel sem abrir a janela |
 
@@ -86,11 +87,11 @@
   </tr>
   <tr>
     <td align="center"><img src="docs/imagens/montagem.webp" alt="Teste dos conectores" width="400" /></td>
-    <td align="center"><img src="docs/imagens/ajustes.webp" alt="Ajustes, com a velocidade das ventoinhas" width="400" /></td>
+    <td align="center"><img src="docs/imagens/ajustes.webp" alt="Ajustes, com a miniatura de cada tema" width="400" /></td>
   </tr>
   <tr>
     <td align="center"><sub>Teste dos conectores na Montagem</sub></td>
-    <td align="center"><sub>Ajustes, com a velocidade das ventoinhas</sub></td>
+    <td align="center"><sub>Ajustes, com a miniatura de cada tema</sub></td>
   </tr>
 </table>
 
@@ -102,7 +103,7 @@ O Kage RGB conversa direto com os chips de luz, então depende do que está dent
 |---|---|
 | **Placa-mãe Gigabyte com controlador ITE 5702** (RGB Fusion 2.0) | Funciona sem administrador. Testado na B550M AORUS ELITE |
 | **O que estiver nos conectores D_LED1 e D_LED2** | Ventoinhas, bomba, faixas e controladores de ventoinha. Num controlador que repete o sinal, todas as saídas mostram o mesmo |
-| **Memória com chip ENE, em placa AMD** | Precisa do driver MsIo, que vem com o RGB Fusion. Testado em 4 pentes Asgard |
+| **Memória com chip ENE, em placa AMD** | Precisa do driver MsIo, que vem com o RGB Fusion. Testado em 4 pentes Asgard Loki W2 |
 | **Placa de vídeo PNY da série 40, com 3 zonas** | Funciona sem administrador. Testado na RTX 4070 Ti XLR8 Verto |
 | **Velocidade das ventoinhas** | Só na B550M AORUS ELITE, no conector SYS_FAN1 |
 
@@ -114,7 +115,7 @@ Medido num Ryzen 7 5800XT, com um efeito animado em todas as peças:
 
 | Parte | Memória | Processador |
 |---|---|---|
-| **Motor**, sempre ligado | 3,5 MB | 5% de um núcleo |
+| **Motor**, sempre ligado | 3,5 MB | 3% a 5% de um núcleo |
 | **Ajudante**, só para quem ativou | 1,3 MB | Menos de 1% de um núcleo |
 | **Janela**, só enquanto aberta | 34 MB | 15% de um núcleo |
 
@@ -134,7 +135,9 @@ flowchart LR
         Memoria["Memória RAM"]
         Fans["Velocidade das ventoinhas"]
     end
+    GitHub["Releases deste repositório<br/>versões novas"]
 
+    Janela -->|procura e baixa| GitHub
     Janela -->|grava e avisa| Config
     Config --> Motor
     Motor --> Placa
@@ -156,20 +159,27 @@ Para **Windows 10 ou 11**.
 1. Clique em **[Baixar o Kage RGB](https://github.com/LucasDias777/Kage-RGB/releases/latest/download/Kage-RGB.zip)** e extraia o `Kage-RGB.zip` numa pasta só dele. Sugestão: `%LOCALAPPDATA%\Programs\Kage RGB`.
 2. Abra o `kage-rgb.exe`. Se o Windows avisar que protegeu o computador, clique em **Mais informações** › **Executar assim mesmo**.
 3. Para acender a memória e acelerar as ventoinhas, clique em **Ativar** em **Ajustes** › **Ventoinhas**, ou na aba **Montagem**. O Windows pede a sua permissão uma vez.
-4. Em **Ajustes** › **Geral**, ligue **Iniciar com o Windows** para as luzes voltarem sozinhas.
+4. Em **Ajustes** › **Sistema**, ligue **Iniciar com o Windows** para as luzes voltarem sozinhas.
 
 Os três arquivos ficam sempre na mesma pasta. O Kage RGB é assinado por **Lucas Dias**, com um certificado do próprio autor, e por isso o Windows ainda mostra o aviso do passo 2.
 
 ## Atualização e desinstalação
 
-**Para atualizar**, saia pelo ícone da bandeja, extraia o `Kage-RGB.zip` novo por cima e abra de novo. Presets, efeitos e ajustes ficam. Se aparecer **Ativar** em **Ajustes** › **Ventoinhas**, clique para atualizar o ajudante também.
+O Kage RGB procura versão nova ao abrir e a cada 12 horas. Quando acha, avisa num cartão da janela ou, com ela fechada, numa notificação do Windows. **Instalar agora** baixa, confere, testa e reabre na versão nova; se ela não funcionar no seu PC, a de antes volta. Presets, efeitos e ajustes ficam. Para procurar na hora: os três pontinhos do alto › **Atualizações**.
+
+<div align="center">
+  <img src="docs/imagens/atualizacoes.webp" alt="Tela de atualizações" width="560" />
+</div>
+
+Se depois de atualizar aparecer um botão em **Ajustes** › **Ventoinhas**, clique para atualizar o ajudante também. A 0.8.0 ainda não se atualizava sozinha: nela, extraia o `Kage-RGB.zip` novo por cima.
 
 **Para remover:**
 
-1. Em **Ajustes** › **Geral**, desligue **Iniciar com o Windows**.
+1. Em **Ajustes** › **Sistema**, desligue **Iniciar com o Windows**.
 2. Se você clicou em **Ativar**, tire o ajudante. No PowerShell, na pasta do Kage RGB: `Start-Process .\kage-rgb-memory.exe remove -Verb RunAs`.
 3. Clique com o botão direito no ícone da bandeja e em **Sair**.
 4. Apague a pasta do Kage RGB e, para apagar também os presets e ajustes, a pasta `%APPDATA%\Kage RGB`.
+5. Se o Kage RGB já mostrou uma notificação, ela deixou dois registros. No PowerShell: `reg delete HKCU\Software\Classes\kage-rgb /f` e `reg delete HKCU\Software\Classes\AppUserModelId\LucasDias777.KageRGB /f`.
 
 ## Para quem programa
 
@@ -181,6 +191,8 @@ cd Kage-RGB
 cargo test
 cargo build --release
 ```
+
+A cópia compilada não se atualiza pelo GitHub.
 
 | Pasta | O que é |
 |---|---|

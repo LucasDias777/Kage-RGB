@@ -24,7 +24,7 @@ thread_local! {
     static LAST_PRESS: Cell<Option<Instant>> = const { Cell::new(None) };
 }
 
-fn hwnd(window: &slint::Window) -> Option<HWND> {
+pub fn hwnd(window: &slint::Window) -> Option<HWND> {
     window
         .with_winit_window(|w| match w.window_handle().ok()?.as_raw() {
             RawWindowHandle::Win32(handle) => Some(handle.hwnd.get() as HWND),
@@ -139,7 +139,7 @@ pub fn recenter(window: &slint::Window, original: bool) {
 }
 
 /// Abre a pasta no Explorer.
-pub fn open_folder(path: &std::path::Path) {
+pub fn open(path: &std::path::Path) {
     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
     unsafe {
         windows_sys::Win32::UI::Shell::ShellExecuteW(ptr::null_mut(), wide("open").as_ptr(), wide(&path.to_string_lossy()).as_ptr(), ptr::null(), ptr::null(), 1);

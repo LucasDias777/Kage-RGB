@@ -388,7 +388,7 @@ impl Gpu {
         for (i, piece) in model.pieces.iter().enumerate().take(PIECES) {
             let turn = if piece.name.starts_with("pas ") { spin_of(&piece.name, scene.spin) } else { 0.0 };
             let stick = piece.name.strip_prefix("memoria-").and_then(|n| n.parse::<f32>().ok()).map_or(0.0, |n| n - 1.0);
-            let place = placed(piece, turn, scene.door);
+            let place = placed(piece, turn, scene.door, scene.alone);
             data.place[i * 3..i * 3 + 3].copy_from_slice(&place);
             let m = scene.pieces[i];
             data.mood[i] = [m.shown, m.light, m.marked, turn + stick];
@@ -650,7 +650,10 @@ pub fn door_blocks(camera: &Camera, door: f32) -> bool {
     (0.0..1.0).contains(&along) && (0.0..DOOR + 60.0).contains(&across)
 }
 
-fn placed(piece: &Piece, turn: f32, door: f32) -> [[f32; 4]; 3] {
+/// O meio do processador, no plano da placa-mãe (x e z).
+const CHIP: [f32; 2] = [-106.2, 331.0];
+
+fn placed(piece: &Piece, turn: f32, door: f32, alone: f32) -> [[f32; 4]; 3] {
     let m = piece.place;
     if turn != 0.0 {
         let (s, c) = (turn * std::f32::consts::TAU).sin_cos();
@@ -660,6 +663,12 @@ fn placed(piece: &Piece, turn: f32, door: f32) -> [[f32; 4]; 3] {
         let (s, c) = (-(door * OPEN).to_radians()).sin_cos();
         let [x, y] = HINGE;
         return [[c, -s, 0.0, x - c * x + s * y], [s, c, 0.0, y - s * x - c * y], [0.0, 0.0, 1.0, 0.0]];
+    }
+    // No soquete em pé, a gravação do processador se lê para baixo. Sozinho na tela, ele se endireita.
+    if piece.name == "processador" && alone > 0.0 {
+        let (s, c) = (alone.min(1.0) * std::f32::consts::FRAC_PI_2).sin_cos();
+        let [x, z] = CHIP;
+        return [[c, 0.0, -s, x - c * x + s * z], [0.0, 1.0, 0.0, 0.0], [s, 0.0, c, z - s * x - c * z]];
     }
     m
 }

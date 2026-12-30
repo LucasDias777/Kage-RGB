@@ -250,6 +250,25 @@ pub struct WindowPlace {
     pub maximized: bool,
 }
 
+/// As cores da janela.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ThemeChoice {
+    /// Segue o modo claro ou escuro do Windows.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+/// "Depois" no aviso de versão nova: até quando ficar quieto sobre ela.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Snooze {
+    pub version: String,
+    pub until: u64,
+}
+
 /// O relógio que a janela e o motor dividem, em segundos.
 pub fn now() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
@@ -283,16 +302,23 @@ pub struct Config {
     /// Ao fechar o motor, apaga em vez de deixar a cor principal acesa.
     pub dark_on_exit: bool,
     pub tray: bool,
-    /// A janela no tema escuro.
-    pub dark: bool,
+    pub theme: ThemeChoice,
     /// A ficha do componente recolhida, só com o nome.
     pub folded: bool,
     pub window: Option<WindowPlace>,
     /// Abre sempre no meio da tela, em vez de onde ficou.
     pub centered: bool,
+    /// Procura versão nova sozinho.
+    pub check_updates: bool,
+    /// A versão que a pessoa já abriu: se mudou, o Kage RGB acabou de atualizar.
+    pub seen_version: String,
+    pub snooze: Snooze,
     /// A cena da versão 0.1, que valia para tudo.
     #[serde(skip_serializing)]
     all: Option<Scene>,
+    /// Até a 0.9 só havia claro ou escuro.
+    #[serde(skip_serializing)]
+    dark: Option<bool>,
 }
 
 impl Default for Config {
@@ -312,11 +338,15 @@ impl Default for Config {
             rest_with_screen: true,
             dark_on_exit: false,
             tray: true,
-            dark: true,
+            theme: ThemeChoice::default(),
             folded: false,
             window: None,
             centered: false,
+            check_updates: true,
+            seen_version: String::new(),
+            snooze: Snooze::default(),
             all: None,
+            dark: None,
         };
         c.furnish();
         c.tidy();
@@ -719,6 +749,14 @@ impl Config {
         self.groups.iter().any(|g| g.scene.own.is_none() && effect(g.scene.effect))
     }
 
+    pub fn may_announce(&self, version: &str, now: u64) -> bool {
+        self.snooze.version != version || now >= self.snooze.until
+    }
+
+    pub fn announce_later(&mut self, version: &str, now: u64) {
+        self.snooze = Snooze { version: version.into(), until: now + crate::release::LATER };
+    }
+
     pub fn folder() -> PathBuf {
         std::env::var_os("KAGE_RGB_HOME").map_or_else(|| PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("Kage RGB"), PathBuf::from)
     }
@@ -727,16 +765,36 @@ impl Config {
         Config::folder().join("config.json")
     }
 
-    /// Sem arquivo, ou com ele estragado, vale o de fábrica.
+    /// Sem arquivo, vale o de fábrica. Quem lê costuma gravar depois: por isso, com o arquivo preso por um instante (o antivírus,
+    /// uma cópia), espera em vez de seguir com o de fábrica; e o estragado fica guardado ao lado.
     pub fn load(path: &Path) -> Config {
-        let mut c: Config = std::fs::read_to_string(path).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+        for _ in 0..20 {
+            if let Some(config) = Config::read(path) {
+                return config;
+            }
+            if !path.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        let _ = std::fs::copy(path, path.with_extension("json.estragado"));
+        Config::default()
+    }
+
+    /// O que está gravado; `None` se não há arquivo ou se não dá para lê-lo agora.
+    pub fn read(path: &Path) -> Option<Config> {
+        let mut c: Config = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
         // Dois pedaços com o mesmo número não teriam como ser separados.
         let mut seen = Vec::new();
         c.parts.retain(|p| !seen.contains(&p.id) && { seen.push(p.id); true });
+        // Quem já tinha escolhido continua com as mesmas cores, mesmo que o Windows esteja no outro modo.
+        if let Some(dark) = c.dark.take() {
+            c.theme = if dark { ThemeChoice::Dark } else { ThemeChoice::Light };
+        }
         c.furnish();
         c.line_up();
         c.tidy();
-        c
+        Some(c)
     }
 
     /// Grava ao lado e troca de lugar: o motor nunca lê um arquivo pela metade.
@@ -767,6 +825,39 @@ mod tests {
         let mut c = Config::default();
         c.set_mirrored(false);
         c
+    }
+
+    #[test]
+    fn arquivo_estragado_ou_ausente_nao_apaga_o_que_a_pessoa_tinha() {
+        let path = place("estragado");
+        assert_eq!((Config::read(&path), Config::load(&path)), (None, Config::default()));
+        std::fs::write(&path, r#"{"presets":[{"name":"Meu"#).unwrap();
+        assert_eq!((Config::read(&path), Config::load(&path)), (None, Config::default()));
+        let kept = path.with_extension("json.estragado");
+        assert!(std::fs::read_to_string(&kept).unwrap().contains("Meu"));
+        // Preso só por um instante: espera e lê o certo.
+        let mine = Config { brightness: 33, ..Config::default() };
+        let (late, wanted) = (path.clone(), mine.clone());
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(120));
+            wanted.save(&late).unwrap();
+        });
+        assert_eq!(Config::load(&path), mine);
+        writer.join().unwrap();
+        for file in [path, kept] {
+            std::fs::remove_file(file).unwrap();
+        }
+    }
+
+    #[test]
+    fn depois_vale_so_para_aquela_versao_e_por_tres_dias() {
+        let mut c = Config::default();
+        assert!(c.may_announce("0.9.1", 1_000));
+        c.announce_later("0.9.1", 1_000);
+        assert!(!c.may_announce("0.9.1", 1_000 + crate::release::LATER - 1));
+        assert!(c.may_announce("0.9.1", 1_000 + crate::release::LATER) && c.may_announce("0.9.2", 1_001));
+        // Quem vem de uma versão sem isto começa procurando.
+        assert!(serde_json::from_str::<Config>("{}").unwrap().check_updates);
     }
 
     #[test]
@@ -877,6 +968,22 @@ mod tests {
         let c = Config::load(&path);
         assert_eq!((c.brightness, c.groups.len()), (10, 1));
         assert_eq!(c.groups[0].parts.len(), c.parts.len());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn quem_so_tinha_claro_ou_escuro_continua_com_as_mesmas_cores() {
+        let path = place("tema");
+        for (old, theme) in [("true", ThemeChoice::Dark), ("false", ThemeChoice::Light)] {
+            std::fs::write(&path, format!(r#"{{"brightness":60,"dark":{old}}}"#)).unwrap();
+            let c = Config::load(&path);
+            assert_eq!((c.theme, c.brightness), (theme, 60));
+            // O campo antigo some do arquivo e não volta a mandar.
+            c.save(&path).unwrap();
+            assert!(!std::fs::read_to_string(&path).unwrap().contains("\"dark\":"));
+            Config { theme: ThemeChoice::System, ..c }.save(&path).unwrap();
+            assert_eq!(Config::load(&path).theme, ThemeChoice::System);
+        }
         std::fs::remove_file(path).unwrap();
     }
 

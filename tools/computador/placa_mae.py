@@ -20,6 +20,7 @@ RESISTOR = mat("resistor", 0.010, 0.35)
 CABO = mat("cabo preto", 0.013, 0.55)
 ENCAIXE = mat("encaixe", 0.012, 0.42)
 POCO = mat("fundo de encaixe", 0.003, 0.8)
+TRAVA = mat("trava do encaixe", 0.020, 0.50)
 CONTATO = mat("contato dourado", (0.42, 0.27, 0.085), 0.35, 0.9, padrao=ALETA)
 
 
@@ -36,6 +37,12 @@ def no(x, y, h=0.0):
     return lugar(*P(x, y), h)
 
 
+# Os quatro encaixes de memória na foto oficial: a 8,89 mm (0,35 polegada) um do outro, já descontada a altura deles, e o meio na vertical.
+MEMORIA = (705.4, 737.5, 769.7, 801.8), 343.8
+ASSENTO = 2.9  # da placa-mãe até a borda dos contatos do pente encaixado
+
+
+ALTO_SOQUETE = 3.7  # da placa até onde o processador apoia
 SOQUETE = (MX + P(497, 0)[0], MZ - P(0, 343)[1])  # x e z do meio do processador
 
 
@@ -192,6 +199,52 @@ def fita(x0, y0, x1, y1, w):
 FUROS = ((178, 70), (656, 70), (921, 70), (95, 640), (656, 640), (921, 640), (95, 808), (656, 880))
 
 
+def soquete(p, k):
+    """O soquete AM4 vazio, medido nas fotos: x para as memórias, y para cima, z para fora da placa.
+
+    São 1.331 furos, um por milímetro, com o vão do meio, os quatro cantos cortados e as quatro marcas sem furo. À direita fica a caixa
+    da trava, mais alta; embaixo, a alavanca, que passa do soquete.
+    """
+    C = na_porta(SOQUETE[0], MY, SOQUETE[1])
+    base = mat("soquete", (0.060, 0.062, 0.068), 0.52)
+    furado = mat("furos do soquete", (0.074, 0.077, 0.085), 0.50, padrao=FURO_PINO)
+    vao = ret(-5.9, -5.9, 5.9, 5.9)
+    p.chapa(ret(-20.4, -21.9, 20.4, 21.8, 0.5), [ret(-6.3, -6.3, 6.3, 6.3)], 2.5, base, mx=C @ mover(z=0.35))
+    corpo = [(-20.1, -21.3), (-9.9, -21.3), (-9.9, -20.7), (-8.1, -20.7), (-8.1, -21.3), (20.4, -21.3), (20.4, 21.3), (-18.6, 21.3), (-20.1, 19.8)]
+    p.chapa(corpo, [vao], ALTO_SOQUETE - 2.95, base, mx=C @ mover(z=2.95))
+    grade = [(-17.6, -19.5), (17.6, -19.5), (19.5, -17.6), (19.5, 17.6), (17.6, 19.5), (-16.9, 19.5), (-19.5, 16.9), (-19.5, -17.6)]
+    p.chapa(grade, [vao], 0.02, furado, mx=C @ mover(z=ALTO_SOQUETE + 0.02), so_topo=True, uv=lambda x, y, z: (x, y))
+    for x, y in ((3.5, -10), (4.5, 10), (-3.5, -10), (-3.5, 10)):
+        p.caixa((0, 0, 0), (2.0, 0.9, 0.14), base, 0, giro=C @ mover(x, y, ALTO_SOQUETE + 0.05))
+    # Os rasgos compridos das bordas e a marca do pino A1.
+    for x0, x1 in ((-18.1, -11.2), (7.0, 17.3)):
+        for y in (-20.5, 20.6):
+            p.caixa((0, 0, 0), (x1 - x0, 0.75, 0.06), POCO, 0, giro=C @ mover((x0 + x1) / 2, y, ALTO_SOQUETE + 0.02))
+    p.malha([(-19.6, 17.4, 0), (-19.6, 20.6, 0), (-16.4, 20.6, 0)], [(0, 2, 1)], mat("marca do soquete", 0.19, 0.5), mx=C @ mover(z=ALTO_SOQUETE + 0.05))
+    # O vão do meio, com os capacitores da placa.
+    for i in range(8):
+        for j in range(5):
+            if (i * 7 + j * 5) % 11:
+                k.smd(497 + (i - 3.5) * 1.3 * 3.615, 343 + (j - 2) * 2.2 * 3.635, True, 1, 0.98)
+    # A caixa da trava: os dentes do lado de dentro, os três rasgos de fora e o nome em relevo.
+    caixa = [(20.4, -24.6), (29.4, -24.6), (30.3, -23.7), (30.3, 21.8), (20.4, 21.8)]
+    p.chapa(caixa, [], ALTO_SOQUETE + 1.2 - 0.35, base, mx=C @ mover(z=0.35))
+    T = C @ mover(z=ALTO_SOQUETE + 1.2)
+    for y in (16.0, 9.0, -1.8, -9.4, -17.4):
+        p.caixa((0, 0, 0), (1.5, 1.6, 1.6), POCO, 0, giro=T @ mover(20.9, y, -0.78))
+    for y in (14.3, 0.3, -14.0):
+        p.caixa((0, 0, 0), (1.1, 3.7, 0.06), POCO, 0, giro=T @ mover(27.9, y, 0.01))
+        p.caixa((0, 0, 0), (1.4, 5.0, 1.6), base, 0.3, giro=T @ mover(30.3, y, -1.4))
+    relevo = mat("relevo do soquete", (0.135, 0.140, 0.155), 0.45)
+    p.texto("SOCKET  AM4", 2.3, relevo, T @ mover(24.2, 0.6, 0.02) @ rot(-90, "Z"), fonte="bahnschrift.ttf", esp=0.04)
+    p.chapa(ret(21.8, -22.9, 23.4, -20.9, 0.2), [ret(22.15, -22.55, 23.05, -21.6)], 0.05, relevo, mx=T, so_topo=True)
+    # A alavanca de metal, presa pela trava da base.
+    p.tubo([tuple(C @ Vector(v)) for v in ((27.6, -20.4, 4.0), (27.0, -22.4, 4.4), (24.6, -23.4, 4.1), (18.0, -23.4, 3.3), (-6.8, -23.4, 3.1), (-12.6, -23.8, 3.1), (-26.6, -23.8, 3.1))], 0.8, ACO_CLARO, lados=12, passos=6)
+    p.caixa((0, 0, 0), (2.4, 3.6, 0.8), base, 0.2, giro=C @ mover(-9.0, -22.7, 4.35))
+    p.caixa((0, 0, 0), (2.4, 0.7, 2.6), base, 0.2, giro=C @ mover(-9.0, -24.7, 3.4))
+    k.ocupado.append((400, 262, 612, 438))
+
+
 def frente_da_placa(p):
     k = Placa(p, no)
     r = random.Random(4)
@@ -248,17 +301,25 @@ def frente_da_placa(p):
     k.energia(235, 81, 4, 2)
     k.energia(915, 326, 2, 12)
 
-    # Encaixes de memória: o corpo com a fenda, os contatos e as duas travas.
-    for x in (712, 738, 765, 791):
-        G = no(x, 335, 0)
-        p.chapa(ret(-3.2, -71, 3.2, 71, 0.6), [ret(-1.05, -66.6, 1.05, 4.2), ret(-1.05, 5.8, 1.05, 66.6)], 7.4, ENCAIXE, mx=G)
-        p.caixa((0, 0, 0), (2.0, 134, 0.2), POCO, 0, giro=G @ mover(z=1.4))
+    # Encaixes de memória: o corpo com a fenda e a chaveta, os contatos e, em cada ponta, a torre com a trava fechada.
+    for x in MEMORIA[0]:
+        G = no(x, MEMORIA[1], 0)
+        p.chapa(ret(-3.0, -68, 3.0, 68, 0.5), [ret(-1.0, -66.9, 1.0, -6.3), ret(-1.0, -4.9, 1.0, 66.9)], 7.0, ENCAIXE, mx=G)
+        p.caixa((0, 0, 0), (2.0, 134, 0.2), POCO, 0, giro=G @ mover(z=1.0))
         for s in (-1, 1):
-            p.chapa(ret(-67, -1.5, 67, 1.5), [], 0.02, CONTATO, mx=G @ mover(s * 0.95, 0, 4.6) @ rot(90, "Z") @ rot(s * 90, "X"), so_topo=True)
-            p.chapa(ret(-66, -0.55, 66, 0.55), [], 0.02, mat("nervura do encaixe", 0.040, 0.45, padrao=ALETA), mx=G @ mover(s * 2.2, 0, 7.42) @ rot(90, "Z"), so_topo=True)
-            p.caixa((0, 0, 0), (6.6, 6.0, 10.5), ENCAIXE, 0.7, giro=G @ mover(0, s * 73.6, 5.2))
-            p.caixa((0, 0, 0), (5.2, 4.4, 9), PLAST, 0.9, giro=G @ mover(0, s * 76.2, 9.4) @ rot(-s * 14, "X"))
-        k.ocupado.append((x - 14, 56, x + 14, 616))
+            p.chapa(ret(-65, -1.5, 65, 1.5), [], 0.02, CONTATO, mx=G @ mover(s * 0.95, 0, 4.6) @ rot(90, "Z") @ rot(s * 90, "X"), so_topo=True, uv=lambda a, b, c: (a * 2.1 / 0.85, b))
+            p.chapa(ret(-65, -0.4, 65, 0.4), [], 0.02, mat("nervura do encaixe", 0.040, 0.45, padrao=ALETA), mx=G @ mover(s * 1.9, 0, 7.02) @ rot(90, "Z"), so_topo=True, uv=lambda a, b, c: (a * 2.1 / 0.85, b))
+            V = G @ rot(90 - 90 * s, "Z")  # y para a ponta
+            p.caixa((0, 0, 0), (6.2, 5.6, 7.0), ENCAIXE, 0.5, giro=V @ mover(0, 70.2, 3.5))
+            for q in (-1, 1):
+                p.caixa((0, 0, 0), (1.7, 4.4, 8.6), ENCAIXE, 0.4, giro=V @ mover(q * 2.2, 69.6, 10.8))
+            # A trava: o braço entre as paredes, o gancho no recorte do pente e a aba serrilhada de apertar.
+            p.chapa([(66.9, 5.0), (70.6, 5.0), (71.4, 15.0), (73.2, 19.0), (73.2, 20.6), (72.2, 21.3), (67.4, 21.3), (66.9, 20.4)], [], 2.5, TRAVA, mx=V @ quadro((-1.25, 0, 0), (0, 1, 0), (1, 0, 0)))
+            p.caixa((0, 0, 0), (1.2, 2.6, 2.4), TRAVA, 0.3, giro=V @ mover(0, 66.2, 11.8))
+            p.caixa((0, 0, 0), (6.2, 5.8, 3.4), TRAVA, 0.6, giro=V @ mover(0, 70.2, 19.4))
+            for i in range(4):
+                p.caixa((0, 0, 0), (5.6, 0.7, 0.5), TRAVA, 0.15, giro=V @ mover(0, 68.3 + i * 1.25, 21.25))
+        k.ocupado.append((x - 14, 56, x + 14, 620))
 
     # Encaixes de expansão: o reforçado da placa de vídeo, o pequeno e o de baixo.
     def pcie(x0, x1, y, corte, m, reforco=False):
@@ -351,7 +412,8 @@ def frente_da_placa(p):
     p.chapa(ret(-2.6, -9.4, 2.6, 9.4, 0.3), [], 0.12, mat("papel", 0.48, 0.6), mx=no(848, 752, 0.02), so_topo=True)
     for i in range(14):
         p.caixa((0, 0, 0), (3.6, r.choice((0.3, 0.5, 0.7)), 0.02), PLAST2, 0, giro=no(848, 726 + i * 3.8, 0.16))
-    k.ocupado += [(836, 716, 860, 790), (392, 160, 604, 440)]
+    k.ocupado += [(836, 716, 860, 790)]
+    soquete(p, k)
     for x, y in FUROS:
         k.fixacao(x, y)
     for sx in (-1, 1):
@@ -359,13 +421,32 @@ def frente_da_placa(p):
             k.ocupado.append((497 + sx * 98 - 22, 343 + sy * 165 - 22, 497 + sx * 98 + 22, 343 + sy * 165 + 22))
 
     # Os componentes miúdos, em fileiras, onde eles ficam na placa de verdade.
-    for c in ((456, 214, 500, 250, 8, 7), (452, 446, 560, 466, 8, 8), (362, 404, 392, 500, 10, 8), (286, 66, 486, 74, 8, 6), (506, 60, 600, 124, 9, 7), (216, 530, 320, 596, 9, 7), (350, 540, 450, 606, 9, 7), (296, 545, 316, 600, 8, 7),
+    for c in ((286, 66, 486, 74, 8, 6), (506, 60, 600, 124, 9, 7), (216, 530, 320, 596, 9, 7), (350, 540, 450, 606, 9, 7), (296, 545, 316, 600, 8, 7),
               (570, 560, 640, 598, 9, 7), (620, 600, 648, 690, 9, 7), (660, 620, 830, 700, 9, 7), (856, 118, 934, 262, 8, 6.5), (824, 160, 834, 232, 8, 7), (856, 510, 934, 690, 8, 7), (816, 700, 866, 900, 9, 7), (70, 700, 200, 780, 9, 7),
               (120, 806, 200, 892, 8, 7), (410, 742, 596, 846, 9, 7), (320, 808, 420, 840, 9, 7), (230, 880, 640, 892, 7.5, 6), (650, 860, 850, 894, 8, 7), (170, 655, 206, 700, 8, 7), (232, 694, 540, 696, 9, 7), (640, 440, 690, 460, 9, 7), (884, 512, 934, 540, 8, 7),
               (100, 660, 176, 700, 9, 7)):
         k.campo(*c)
     for x in range(224, 536, 9):
         k.smd(x, 688, True, 1, 0.8)
+    # Em volta do soquete, cada grupo no lugar em que aparece na foto oficial.
+    for x0, y0, x1, y1, dx, dy, de_pe, tipo in ((462, 214, 486, 250, 8.4, 7.2, False, 1), (449, 226, 456, 250, 7, 7.2, False, 0), (344, 424, 398, 470, 9, 6.6, False, 0), (445, 444, 460, 466, 7.4, 7.2, True, 1), (474, 444, 488, 466, 7, 7.2, True, 1),
+                                               (439, 446, 439, 466, 9, 4.6, False, 0), (510, 442, 522, 466, 10, 7.6, False, 1), (433, 530, 458, 540, 8, 8, True, 1)):
+        y = y0
+        while y <= y1:
+            x = x0
+            while x <= x1:
+                if r.random() < 0.93:
+                    k.smd(x, y, de_pe, tipo, 0.92 if tipo else 0.8)
+                x += dx
+            y += dy
+    for x, y, t in ((412, 269, 1), (412, 284.6, 1), (412, 304.7, 1), (391, 369.5, 0), (357, 399, 0), (420, 450, 0), (420, 458, 0), (619, 387, 1), (627, 387, 1)):
+        k.smd(x, y, False, t, 0.9)
+    for x, y in ((362, 480), (360, 510)):
+        k.smd(x, y, False, 1, 1.9)
+    # O cristal do relógio: base de cerâmica e tampa de metal.
+    p.caixa((0, 0, 0), (3.4, 3.6, 0.7), CERAMICA, 0.1, giro=no(391, 411.7, 0.35))
+    p.caixa((0, 0, 0), (2.8, 3.0, 0.3), PRATA, 0.1, giro=no(391, 411.7, 0.8))
+    k.ocupado += [(338, 418, 402, 474), (382, 402, 400, 422), (428, 438, 528, 472), (442, 208, 492, 256), (404, 262, 420, 312), (350, 470, 374, 520)]
     for _ in range(620):
         x, y = r.uniform(74, 934), r.uniform(56, 922)
         if k.livre(x, y, 2):
@@ -547,29 +628,64 @@ def ssd_xpg():
     return p
 
 
+def pinos_am4():
+    """Os 1.331 pinos vistos de frente (x, y em mm, com a gravação em pé): 39 por 39, menos o vão do meio, os cantos e as quatro marcas."""
+    fora = {(9, 15), (9, 16), (29, 14), (29, 15), (9, 22), (9, 23), (29, 22), (29, 23), (37, 37), (38, 37), (37, 38), (38, 38)}
+    fora |= {(a, b) for x, y in ((0, 0), (38, 0), (0, 38)) for a, b in ((x, y), (abs(x - 1), y), (x, abs(y - 1)))}
+    todos = [(19 - c, 19 - l) for l in range(39) for c in range(39) if (c, l) not in fora and not (13 <= c <= 25 and 13 <= l <= 25)]
+    assert len(todos) == 1331, len(todos)
+    return todos
+
+
 def processador():
-    """Ryzen 7 5800XT no soquete AM4, embaixo da bomba."""
+    """Ryzen 7 5800XT, medido nas fotos de frente e de trás: 40 x 40 mm, com a tampa de 38 mm de cantos redondos e os pinos embaixo.
+
+    No soquete AM4 em pé ele fica com a gravação lida para baixo. Sozinho na tela, o programa o endireita.
+    """
     p = Peca("processador")
-    C = na_porta(SOQUETE[0], MY, SOQUETE[1])
-    fosco = mat("soquete", 0.030, 0.55)
-    p.chapa(ret(-22.6, -23, 30, 23, 1.2), [ret(-20.5, -20.4, 20.5, 20.4, 0.5)], 4.6, fosco, mx=C)
-    for i in range(5):
-        p.caixa((0, 0, 0), (4.4, 5.2, 0.5), PLAST2, 0.1, giro=C @ mover(25.6, -17 + i * 8.5, 4.7))
-    p.texto("SOCKET AM4", 2.0, CINZA, C @ mover(21.9, 0, 4.62) @ rot(90, "Z"))
-    p.caixa((0, 0, 0), (41, 40, 2.4), fosco, 0.2, giro=C @ mover(z=1.4))
-    p.caixa((0, 0, 0), (40, 40, 1.2), mat("substrato", (0.012, 0.060, 0.035), 0.5), 0.1, giro=C @ mover(z=3.4))
-    # A tampa de metal, com as oito reentrâncias da borda.
-    tampa_ = [(-18.6, -14), (-18.6, -18.6), (-10, -18.6), (-9, -17.4), (9, -17.4), (10, -18.6), (18.6, -18.6), (18.6, -10), (17.4, -9), (17.4, 9), (18.6, 10), (18.6, 18.6), (10, 18.6), (9, 17.4), (-9, 17.4), (-10, 18.6), (-18.6, 18.6), (-18.6, 10), (-17.4, 9), (-17.4, -9), (-18.6, -10)][1:]
-    metal = mat("tampa do processador", 0.46, 0.36, 0.45)
-    p.chapa(tampa_, [], 1.6, metal, mx=C @ mover(z=4.0))
-    p.chapa(ret(-16.2, -16.2, 16.2, 16.2, 1.2), [], 0.9, metal, mx=C @ mover(z=5.6))
-    risco = mat("gravado no metal", 0.035, 0.6)
-    G = C @ mover(z=6.52)
-    p.texto("AMD", 3.6, risco, G @ mover(-6.5, 10.4), fonte="segoeuib.ttf", esticado=1.05)
-    p.texto("RYZEN", 5.4, risco, G @ mover(0, 3.6), fonte="segoeuib.ttf", esticado=1.05)
-    p.texto("AMD Ryzen 7 5800XT", 1.7, risco, G @ mover(0, -3.4))
-    p.texto("100-000001582", 1.5, risco, G @ mover(0, -6.6), fonte="segoeui.ttf")
-    p.chapa([(-15, -15), (-12.6, -15), (-15, -12.6)], [], 0.08, OURO, mx=G, so_topo=True)
-    # A trava de metal, do lado de cima do soquete.
-    p.tubo([tuple(C @ Vector(v)) for v in ((-21, -24.4, 2.6), (0, -24.4, 2.8), (26, -24.4, 2.8), (30.6, -24.0, 3.4), (31.2, -20, 4.6))], 0.75, ACO_CLARO, lados=8, passos=3)
+    U = na_porta(SOQUETE[0], MY, SOQUETE[1]) @ mover(z=ALTO_SOQUETE + 0.04) @ rot(-90, "Z")
+    verde = mat("substrato", (0.007, 0.056, 0.030), 0.42)
+    p.caixa((0, 0, 0), (40, 40, 1.1), verde, 0.08, giro=U @ mover(z=0.55))
+    p.chapa([(-19.6, -19.6), (-18.9, -19.6), (-19.6, -18.9)], [], 0.02, OURO, mx=U @ mover(z=1.1), so_topo=True)
+    p.chapa(ret(-18.75, -18.75, 18.75, 18.75, 3.9, 8), [], 0.4, mat("cola da tampa", 0.006, 0.5), mx=U @ mover(z=1.05))
+    # A tampa de cobre niquelado: a parede reta e a quina de cima arredondada.
+    metal = mat("tampa do processador", (0.56, 0.545, 0.52), 0.36, 0.62)
+    voltas = [ret(-19.03 + e, -18.95 + e, 19.03 - e, 18.95 - e, 3.9 - e, 9) for e in (0.12, 0, 0, 0.06, 0.20, 0.42)]
+    n, zs = len(voltas[0]), (1.30, 1.42, 3.25, 3.48, 3.63, 3.70)
+    p.malha([(x, y, z) for v, z in zip(voltas, zs) for x, y in v], [(q * n + i, q * n + (i + 1) % n, (q + 1) * n + (i + 1) % n, (q + 1) * n + i) for q in range(5) for i in range(n)], metal, liso=True, mx=U)
+    p.chapa(voltas[-1], [], 0, metal, mx=U @ mover(z=3.70), so_topo=True)
+    # A gravação a laser. O lote e o número de série são de cada peça, então ficam de fora.
+    risco = mat("gravado no metal", (0.050, 0.047, 0.044), 0.62)
+    G = U @ mover(z=3.71)
+    for nome, larg, x, y in (("ryzen linha", 22.52, -3.6, 14.79), ("ryzen amd", 6.918, -9.138, 7.119), ("ryzen", 24.97, -0.127, 2.31), ("ryzen selo", 2.784, -13.85, -14.68)):
+        p.marca(nome, larg, risco, G @ mover(x, y), esp=0.01)
+    for i, linha in enumerate(("100-000001582", "DIFFUSED IN USA", "DIFFUSED IN TAIWAN", "MADE IN CHINA", "© 2020 AMD")):
+        p.texto(linha, 1.045, risco, G @ mover(-3.5, -8.6 - i * 1.403), fonte="lucon.ttf", esp=0.01, centro=False)
+    p.texto("D", 1.045, risco, G @ mover(-9.2, -15.0), fonte="lucon.ttf", esp=0.01)
+    # O código quadrado, com a borda em L e a borda alternada. O miolo é só desenho.
+    dado, q, lado = random.Random(5800), 22, 6.1 / 22
+    M = G @ mover(-9.7 - 3.05, -9.46 - 3.05)
+    for j in range(q):
+        cheias = [i == 0 or j == 0 or (j == q - 1 and i % 2 == 0) or (i == q - 1 and j % 2 == 1) or (0 < i < q - 1 and 0 < j < q - 1 and dado.random() < 0.5) for i in range(q)]
+        i = 0
+        while i < q:
+            f = i
+            while f < q and cheias[f]:
+                f += 1
+            if f > i:
+                p.chapa(ret(i * lado, j * lado, f * lado, (j + 1) * lado), [], 0.01, risco, mx=M, so_topo=True)
+            i = f + 1
+    # Embaixo: o anel de solda e o pino dourado de cada furo, e o canto do pino A1.
+    anel, pino = mat("solda do pino", (0.50, 0.47, 0.38), 0.34, 0.9), mat("pino dourado", (0.72, 0.50, 0.19), 0.26, 1.0)
+    vs, fs, va, fa = [], [], [], []
+    for x, y in pinos_am4():
+        o = len(vs)
+        vs += [(x + 0.16 * cos(TAU * i / 6), y + 0.16 * sin(TAU * i / 6), z) for z in (0, -1.92, -2.05) for i in range(6)][:12] + [(x + 0.09 * cos(TAU * i / 6), y + 0.09 * sin(TAU * i / 6), -2.05) for i in range(6)]
+        fs += [(o + g + i, o + g + 6 + i, o + g + 6 + (i + 1) % 6, o + g + (i + 1) % 6) for g in (0, 6) for i in range(6)] + [tuple(o + 12 + i for i in range(6))[::-1]]
+        a = len(va)
+        va += [(x + 0.42 * cos(TAU * i / 8), y + 0.42 * sin(TAU * i / 8), -0.03) for i in range(8)]
+        fa.append(tuple(a + i for i in range(8))[::-1])
+    p.malha(vs, fs, pino, liso=True, mx=U)
+    p.malha(va, fa, anel, mx=U)
+    p.malha([(-19.7, -19.7, -0.03), (-17.6, -19.7, -0.03), (-19.7, -17.6, -0.03)], [(0, 2, 1)], OURO, mx=U)
     return p

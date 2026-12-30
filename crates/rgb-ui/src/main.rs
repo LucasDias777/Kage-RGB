@@ -4,10 +4,15 @@
 
 mod catalog;
 mod frame;
+mod notes;
 mod preview;
 mod search;
+mod single;
 mod stage;
 mod system;
+mod toast;
+mod update;
+mod updates;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -16,9 +21,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use rgb_core::color::{hsv, scale};
-use rgb_core::config::FADE;
+use rgb_core::config::{FADE, ThemeChoice};
 use rgb_core::state::{FIND_ALL, MSG_FANS, MSG_FIND, MSG_RELOAD};
 use rgb_core::effect::Traits;
+use rgb_core::release::LOOK_ARG;
 use rgb_core::own::{Beat, Blend, COUNT, LAYERS, Motion, Shape};
 use rgb_core::{Color, Config, Effect, Family, Group, Kind, Layer, Live, Own, Part, Port, Rgb, State, Tune, now};
 use rgb_hw::sense::{Graphics, Processor, Sound};
@@ -113,6 +119,8 @@ struct App {
     page: i32,
     ticks: u32,
     stage: Stage,
+    /// Quanto das luzes já acendeu na tela da atualização, de 0 a 1.
+    lit: f32,
     /// O tamanho do gabinete na tela, em pontos.
     area: (f32, f32),
     /// O nome da peça que se olha de perto, se tiver um próprio, e o que há para dizer dela além da ficha.
@@ -121,6 +129,11 @@ struct App {
     riding: Option<usize>,
     before: Option<(Vec<Group>, f64)>,
     presets: Rc<VecModel<PresetItem>>,
+    sets: Rc<VecModel<SetItem>>,
+    /// As luzes do último quadro, e quanto de cada peça aparece: quem não foi escolhido fica quase apagado.
+    shown: Vec<(u32, Vec<Color>)>,
+    faded: Vec<(u32, f32)>,
+    painted: Instant,
     senses: Senses,
     state: State,
     effects: Rc<VecModel<EffectItem>>,
@@ -302,6 +315,9 @@ impl App {
                 self.visit(Focus::item(item));
             }
             Found::Page(page) => self.go(page),
+            Found::Setting(_) => self.go(SETTINGS),
+            // Quem abre é a janela.
+            Found::Ask(_) => {}
         }
     }
 
@@ -394,6 +410,23 @@ impl App {
     }
 
     /// As cores de cada peça agora: as do efeito, ou as que identificam cada uma na montagem.
+    /// As luzes de agora na ordem do gabinete, com só o começo da fila aceso: `lit` vai de 0 a 1. Com tudo apagado pela pessoa,
+    /// valem as cores do Kage.
+    fn lights_up_to(&self, lit: f32) -> Vec<(u32, Vec<Color>)> {
+        let mut leds = Vec::with_capacity(self.config.parts.len());
+        self.config.play(now(), &self.senses.live, |p, l| leds.push((p.id, l.to_vec())));
+        if leds.iter().flat_map(|(_, l)| l).all(|c| c.iter().sum::<f32>() < 0.05) {
+            leds.iter_mut().flat_map(|(_, l)| l).for_each(|c| *c = Rgb(255, 80, 16).color());
+        }
+        let total: usize = leds.iter().map(|(_, l)| l.len()).sum();
+        // Um LED e meio de transição: a frente anda macia, sem pular de um para o outro.
+        let front = lit * (total as f32 + 1.5);
+        for (i, color) in leds.iter_mut().flat_map(|(_, l)| l).enumerate() {
+            *color = scale(*color, ((front - i as f32) / 1.5).clamp(0.0, 1.0));
+        }
+        leds
+    }
+
     fn lights(&self) -> Vec<(u32, Vec<Color>)> {
         let mut leds = Vec::with_capacity(self.config.parts.len());
         if self.page == BUILD {
@@ -478,18 +511,60 @@ impl App {
     fn click_set(&mut self, at: usize, wide: bool) {
         let Some((name, ids)) = self.sets().into_iter().nth(at) else { return };
         if wide && at > 0 {
+            if self.stage.focused() {
+                self.step_back();
+            }
             return self.toggle(&ids);
         }
         self.choose(&ids);
-        let place = match name {
-            "Watercooler" => "bomba",
-            "Faixa" => "faixa",
-            "Memória" => "memoria",
-            "Placa de vídeo" => "placa de video",
-            _ => return self.step_back(),
-        };
-        self.stage.enter(place);
         self.caption = Default::default();
+        match piece_for(name) {
+            Some(piece) => self.stage.enter(piece),
+            None if at > 0 => self.stage.open_up(),
+            None => self.step_back(),
+        }
+    }
+
+    /// As luzes na tela, com as peças que não foram escolhidas quase apagadas.
+    fn spotlight(&mut self) -> Vec<(u32, Vec<Color>)> {
+        let time = std::mem::replace(&mut self.painted, Instant::now()).elapsed().as_secs_f32().min(0.1);
+        let some = self.page == LIGHTS && !self.everything() && !self.stage.focused();
+        let mut leds = self.lights();
+        self.shown.clone_from(&leds);
+        self.faded.retain(|(id, _)| leds.iter().any(|(l, _)| l == id));
+        for (id, line) in &mut leds {
+            let at = self.faded.iter().position(|(f, _)| f == id).unwrap_or_else(|| {
+                self.faded.push((*id, 1.0));
+                self.faded.len() - 1
+            });
+            let wanted = if some && !self.chosen.contains(id) { 0.07 } else { 1.0 };
+            let seen = &mut self.faded[at].1;
+            *seen += (wanted - *seen) * (1.0 - (-time * 9.0).exp());
+            line.iter_mut().for_each(|c| *c = scale(*c, *seen));
+        }
+        leds
+    }
+}
+
+/// O desenho do botão de cada grupo de peças.
+fn kind_of(set: &str) -> i32 {
+    match set {
+        "Gabinete" | "Ventoinhas" => 1,
+        "Watercooler" => 2,
+        "Faixa" => 3,
+        "Memória" => 4,
+        "Placa de vídeo" => 5,
+        _ => 0,
+    }
+}
+
+/// A peça do modelo que se vê sozinha quando o grupo é escolhido. As espalhadas pelo gabinete não têm uma.
+fn piece_for(set: &str) -> Option<&'static str> {
+    match set {
+        "Watercooler" => Some("bomba"),
+        "Memória" => Some("memoria-1"),
+        "Placa de vídeo" => Some("placa de video"),
+        _ => None,
     }
 }
 
@@ -546,7 +621,16 @@ fn refresh(ui: &AppWindow, app: &mut App) {
     let name = sets.iter().find(|(_, ids)| *ids == app.chosen).map(|(name, _)| (*name).to_string());
     let alone = (app.chosen.len() == 1).then(|| app.piece().map(|p| p.name.clone())).flatten();
     ui.set_chosen(alone.or(name).unwrap_or_else(|| format!("{} peças", app.chosen.len())).into());
-    ui.set_sets(list(sets.iter().map(|(name, ids)| SetItem { name: (*name).into(), active: *ids == app.chosen }).collect()));
+    // Os mesmos botões continuam no lugar: refeitos no meio de um clique, eles o perderiam.
+    let item = |(name, ids): &(&str, Vec<u32>), glow| SetItem { name: (*name).into(), active: *ids == app.chosen, kind: kind_of(name), glow };
+    if app.sets.iter().map(|s| s.name).eq(sets.iter().map(|(name, _)| *name)) {
+        for (i, set) in sets.iter().enumerate() {
+            let glow = app.sets.row_data(i).map(|s| s.glow).unwrap_or_default();
+            app.sets.set_row_data(i, item(set, glow));
+        }
+    } else {
+        app.sets.set_vec(sets.iter().map(|s| item(s, slint::Image::default())).collect::<Vec<_>>());
+    }
     ui.set_everything(everything);
     ui.set_mixed(app.config.split(&app.chosen) > 1);
     ui.set_synced(app.config.groups.len() < 2);
@@ -644,7 +728,7 @@ fn refresh(ui: &AppWindow, app: &mut App) {
             Found::Preset(_) => 2,
             Found::Part(_) => 3,
             Found::Item(_) => 5,
-            Found::Page(_) => 4,
+            Found::Page(_) | Found::Setting(_) | Found::Ask(_) => 4,
         },
         name: h.name.as_str().into(),
         place: h.place.as_str().into(),
@@ -655,8 +739,8 @@ fn refresh(ui: &AppWindow, app: &mut App) {
     ui.set_rest_with_screen(app.config.rest_with_screen);
     ui.set_on_exit(i32::from(app.config.dark_on_exit));
     ui.set_opening(i32::from(app.config.centered));
-    ui.set_look(i32::from(!app.config.dark));
-    ui.global::<Theme>().set_dark(app.config.dark);
+    ui.set_look(app.config.theme as i32);
+    follow_theme(ui, app);
 
     let names: Vec<String> = app.listed().into_iter().map(|c| app.name_of(c)).collect();
     let same = app.effects.row_count() == names.len() && names.iter().enumerate().all(|(i, n)| app.effects.row_data(i).is_some_and(|e| e.name == n.as_str() && e.own == app.mine));
@@ -666,9 +750,21 @@ fn refresh(ui: &AppWindow, app: &mut App) {
     }
 }
 
+/// A cor que a escolha pede agora. Seguindo o Windows, ele pode mudar com a janela aberta.
+fn follow_theme(ui: &AppWindow, app: &App) {
+    let windows = system::windows_dark();
+    ui.set_windows_dark(windows);
+    ui.global::<Theme>().set_dark(match app.config.theme {
+        ThemeChoice::System => windows,
+        ThemeChoice::Light => false,
+        ThemeChoice::Dark => true,
+    });
+}
+
 /// Quem está à vista: o que o motor achou e se há outro programa de luz aberto.
 fn look_around(ui: &AppWindow, app: &mut App) {
     let mut state = State::load();
+    follow_theme(ui, app);
     ui.set_outdated(state.outdated);
     // O giro muda o tempo todo, e só interessa a esta linha da tela.
     let fan = state.fan.take();
@@ -713,6 +809,20 @@ fn animate_presets(ui: &AppWindow, app: &mut App) {
     }
 }
 
+/// A luz de agora embaixo de cada botão de peças e da aba dos efeitos.
+fn shine_buttons(ui: &AppWindow, app: &App) {
+    let colors = |ids: &[u32]| -> Vec<Color> {
+        let all: Vec<Color> = app.shown.iter().filter(|(id, _)| ids.contains(id)).flat_map(|(_, l)| l.iter().copied()).collect();
+        (0..24.min(all.len())).map(|i| all[i * all.len() / 24.min(all.len())]).collect()
+    };
+    for (i, (_, ids)) in app.sets().iter().enumerate() {
+        if let Some(item) = app.sets.row_data(i) {
+            app.sets.set_row_data(i, SetItem { glow: preview::glow(&colors(ids)), ..item });
+        }
+    }
+    ui.set_pulse(preview::glow(&colors(&app.chosen)));
+}
+
 /// Um quadro do gabinete, e o que muda na tela com ele.
 fn draw_stage(ui: &AppWindow, app: &mut App) {
     let scale = ui.window().scale_factor();
@@ -720,9 +830,9 @@ fn draw_stage(ui: &AppWindow, app: &mut App) {
     if size.0 < 16 || size.1 < 16 {
         return;
     }
-    let leds = app.lights();
-    // Com tudo escolhido, ou já olhando a peça de perto, o contorno não ajuda.
-    let outlined = if app.everything() && app.page != BUILD || app.stage.focused() { &[][..] } else { &app.chosen };
+    let leds = app.spotlight();
+    // Nas luzes, quem foi escolhido fica aceso e o resto escurece; o contorno é da montagem, em que se mexe numa peça só.
+    let outlined = if app.page != BUILD || app.stage.focused() { &[][..] } else { &app.chosen };
     if let Some(picture) = app.stage.draw(&app.config, &leds, outlined, size, scale) {
         ui.set_scene(picture);
     }
@@ -744,22 +854,30 @@ fn animate(ui: &AppWindow, app: &mut App) {
         app.choose(&chosen);
         refresh(ui, app);
     }
-    if app.page == PRESETS && app.ticks % 3 == 1 {
+    // Com uma tela por cima, o que está atrás fica parado; mas primeiro ele aparece.
+    let page = if ui.get_dialog() == 0 || app.ticks < 6 { app.page } else { -1 };
+    if ui.get_dialog() == updates::UPDATES {
+        updates::draw(ui, app, TICK.as_secs_f32());
+    }
+    if page == PRESETS && app.ticks % 3 == 1 {
         let presets = &app.config.presets;
         let hears = app.config.own.iter().any(Own::hears);
         app.senses.update(hears, |e| presets.iter().any(|p| p.groups.iter().any(|g| g.scene.effect == e)), TICK.as_secs_f32() * 3.0);
         animate_presets(ui, app);
     }
-    if app.page == LIGHTS {
+    if page == LIGHTS {
         let config = &app.config;
         let (family, mine) = (app.family, app.mine);
         let hears = config.listens() || mine && config.own.iter().any(Own::hears);
         app.senses.update(hears, |e| !mine && family == Family::Reactive || config.uses(|used| used == e), TICK.as_secs_f32());
     }
-    if app.page < 2 {
+    if page == LIGHTS || page == BUILD {
         draw_stage(ui, app);
     }
-    if app.page == LIGHTS && app.ticks % 2 == 1 {
+    if page == LIGHTS && app.ticks % 2 == 1 {
+        shine_buttons(ui, app);
+        let back = ui.global::<Theme>().get_solid();
+        let page = Rgb(back.red(), back.green(), back.blue()).color();
         let (scene, time) = (app.group().scene, now() - app.group().since);
         let first = (ui.get_list_top() / ROW).floor().max(0.0) as usize * 2;
         let last = first + ((ui.get_list_height() / ROW).ceil() as usize + 1) * 2;
@@ -772,7 +890,7 @@ fn animate(ui: &AppWindow, app: &mut App) {
             // Só se redesenha o que está à vista, e o parado só quando algo muda nele.
             if (first..last).contains(&i) && (animated || active || old.active || old.thumb.size().width == 0) || active != old.active {
                 let live = &app.senses.live;
-                let thumb = preview::thumb(|leds| match choice {
+                let thumb = preview::card(active, page, |leds| match choice {
                     Choice::Ready(effect) => effect.render(&scene.tune_of(effect), time, live, leds),
                     Choice::Own(id) => {
                         if let Some(own) = app.config.own(id) {
@@ -792,9 +910,11 @@ fn animate(ui: &AppWindow, app: &mut App) {
         if app.page == BUILD && Instant::now() > app.remind {
             show_badges(app);
         }
-        if !app.dirty && modified() != app.known {
-            app.known = modified();
-            app.config = Config::load(&Config::path());
+        // Sem conseguir ler agora, fica com o que tem e tenta de novo na próxima volta.
+        let (changed, stamp) = (!app.dirty && modified() != app.known, modified());
+        if let Some(config) = changed.then(|| Config::read(&Config::path())).flatten() {
+            app.known = stamp;
+            app.config = config;
             app.riding = None;
             app.ride();
             let chosen = app.chosen.clone();
@@ -829,6 +949,7 @@ fn follow_window(ui: &AppWindow, app: &Rc<RefCell<App>>) {
             return;
         }
         frame::add_shadow(ui.window());
+        updates::listen(&ui, &app);
         let show = |ui: &AppWindow| {
             let (size, scale) = (ui.window().size(), ui.window().scale_factor());
             ui.set_is_maximized(frame::is_maximized(ui.window()));
@@ -874,9 +995,22 @@ fn follow_window(ui: &AppWindow, app: &Rc<RefCell<App>>) {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
-    if !system::only_one() {
+    // Sem janela: a conferência da versão recém-instalada, o "Depois" da notificação e a procura que o motor pede.
+    if std::env::args().any(|a| a == update::CHECK_ARG) || single::later() {
         return Ok(());
     }
+    if std::env::args().any(|a| a == LOOK_ARG) {
+        updates::look_quietly();
+        return Ok(());
+    }
+    single::wait_for_previous();
+    let ask = single::asked();
+    if !single::only_one(ask) {
+        return Ok(());
+    }
+    update::clean();
+    // Já havia configuração: quem abre agora não é uma instalação do zero.
+    let old = Config::path().exists();
     let config = Config::load(&Config::path());
     let _ = config.save(&Config::path());
     system::start_engine();
@@ -886,6 +1020,8 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_caption(system::title().into());
     let effects = Rc::new(VecModel::default());
     ui.set_effects(ModelRc::from(effects.clone()));
+    let sets = Rc::new(VecModel::default());
+    ui.set_sets(ModelRc::from(sets.clone()));
     let presets = Rc::new(VecModel::default());
     ui.set_presets(ModelRc::from(presets.clone()));
     frame::restore(ui.window(), config.window, config.centered);
@@ -905,11 +1041,16 @@ fn main() -> Result<(), slint::PlatformError> {
         page: LIGHTS,
         ticks: 0,
         stage: Stage::default(),
+        lit: 0.0,
         area: (0.0, 0.0),
         caption: Default::default(),
         riding: None,
         before: None,
         presets: presets.clone(),
+        sets: sets.clone(),
+        shown: Vec::new(),
+        faded: Vec::new(),
+        painted: Instant::now(),
         senses: Senses::default(),
         state: State::default(),
         effects,
@@ -922,15 +1063,19 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_motions(names_of(Motion::ALL));
     ui.set_beats(names_of(Beat::ALL));
     ui.set_blends(names_of(Blend::ALL));
-    ui.set_version(env!("CARGO_PKG_VERSION").into());
+    ui.set_version(update::current().into());
     ui.set_autostart(system::autostart());
     ui.set_folder(Config::folder().to_string_lossy().as_ref().into());
+    ui.set_fan_supported(rgb_hw::fan::known());
     {
         let mut app = app.borrow_mut();
         app.ride();
         app.choose(&[]);
         refresh(&ui, &mut app);
         look_around(&ui, &mut app);
+        // A janela já nasce na cor certa: só a troca feita com ela aberta é gradual.
+        let theme = ui.global::<Theme>();
+        theme.set_tone(if theme.get_dark() { 1.0 } else { 0.0 });
     }
 
     // Cada ação mexe no programa e devolve o resultado para a tela; `true` manda gravar.
@@ -1046,7 +1191,20 @@ fn main() -> Result<(), slint::PlatformError> {
         let hour = if which == 0 { &mut night.from } else { &mut night.to };
         *hour = (i32::from(*hour) + by).rem_euclid(24) as u8
     });
-    wire!(true, on_found_picked, |app, at: i32| app.open_found(at as usize));
+    {
+        let (act, weak, app) = (act.clone(), ui.as_weak(), app.clone());
+        ui.on_found_picked(move |at| {
+            let what = app.borrow().hits.get(at as usize).map(|h| h.what);
+            let asked = if let Some(Found::Ask(ask)) = what { Some(ask) } else { None };
+            if let (Some(ask), Some(ui)) = (asked, weak.upgrade()) {
+                updates::run(&ui, &app, ask);
+            }
+            if let (Some(Found::Setting(section)), Some(ui)) = (what, weak.upgrade()) {
+                ui.set_section(section);
+            }
+            act(asked.is_none(), &|app: &mut App| app.open_found(at as usize));
+        });
+    }
     {
         // O nome não é reescrito enquanto a pessoa digita.
         let app = app.clone();
@@ -1144,7 +1302,10 @@ fn main() -> Result<(), slint::PlatformError> {
         system::tell(MSG_FIND, app.chosen[0] as usize);
         app.remind = Instant::now() + Duration::from_millis(4200)
     });
-    wire!(true, on_look_changed, |app, at: i32| app.config.dark = at == 0);
+    wire!(false, on_look_changed, |app, at: i32| {
+        app.config.theme = [ThemeChoice::System, ThemeChoice::Light, ThemeChoice::Dark][at as usize];
+        app.moved = true
+    });
     wire!(true, on_tray_changed, |app, on: bool| app.config.tray = on);
     wire!(true, on_rest_changed, |app, on: bool| app.config.rest_with_screen = on);
     wire!(true, on_on_exit_changed, |app, at: i32| app.config.dark_on_exit = at == 1);
@@ -1223,7 +1384,8 @@ fn main() -> Result<(), slint::PlatformError> {
     window!(on_resize_window, |ui, edge: i32| frame::resize(ui.window(), edge));
     window!(on_window_centered, |ui| frame::recenter(ui.window(), false));
     window!(on_window_restored, |ui| frame::recenter(ui.window(), true));
-    ui.on_folder_opened(|| frame::open_folder(&Config::folder()));
+    ui.on_folder_opened(|| frame::open(&Config::folder()));
+    ui.on_windows_colors_opened(|| frame::open("ms-settings:colors".as_ref()));
     ui.on_engine_restarted(|| drop(std::thread::spawn(system::restart_engine)));
     {
         // O campo não é reescrito enquanto a pessoa digita: só a cor pronta conta.
@@ -1285,6 +1447,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     ui.on_autostart_changed(system::set_autostart);
 
+    updates::wire(&ui, &app, ask, old);
     follow_window(&ui, &app);
     let saver = Timer::default();
     saver.start(TimerMode::Repeated, SAVE, {
@@ -1310,7 +1473,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
                 if odd {
                     animate(&ui, &mut app);
-                } else if app.page < 2 && app.stage.moving() {
+                } else if app.page < 2 && ui.get_dialog() == 0 && app.stage.moving() {
                     draw_stage(&ui, &mut app);
                 }
             }
@@ -1322,5 +1485,22 @@ fn main() -> Result<(), slint::PlatformError> {
         system::tell(MSG_FIND, 0);
     }
     save(&mut app);
+    app.stage.close();
+    drop(app);
+    single::hush();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn todo_botao_de_pecas_leva_a_um_componente_que_existe() {
+        for (set, item) in [("Watercooler", "Watercooler"), ("Memória", "Memória"), ("Placa de vídeo", "Placa de vídeo")] {
+            let focus = piece_for(set).and_then(Focus::on).unwrap_or_else(|| panic!("{set} não leva a lugar nenhum"));
+            assert!(ITEMS[focus.item].kind.contains(item) || ITEMS[focus.item].name.contains(item), "{set} leva a {}", ITEMS[focus.item].kind);
+        }
+        assert_eq!((piece_for("Tudo"), piece_for("Gabinete"), piece_for("Ventoinhas"), piece_for("Faixa")), (None, None, None, None));
+    }
 }

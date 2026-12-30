@@ -28,6 +28,7 @@ def mat(nome, cor, rug=0.5, metal=0.0, padrao=0, luz=None, forca=1.0, vidro=0.0,
 
 # Os padrões que o programa sabe desenhar por ponto (o número vai no arquivo).
 LISO, FURO_HEX, TELA, ALETA, TRANCA, ESCOVADO, SERPENTINA, FURO_TRI, FURO_FINO = range(9)
+FURO_PINO = 10  # um furo por milímetro, nos dois sentidos (o 9 é o piso)
 
 ACO = mat("aco preto", 0.020, 0.52)
 ACO2 = mat("aco interno", 0.016, 0.60)

@@ -5,6 +5,7 @@ pub mod config;
 pub mod effect;
 pub mod memory;
 pub mod own;
+pub mod release;
 pub mod state;
 
 pub use color::{Color, Rgb};
