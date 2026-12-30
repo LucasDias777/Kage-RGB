@@ -46,6 +46,60 @@ impl Rgb {
     }
 }
 
+/// Em que lugar dos três bytes de um LED vai cada cor: o do vermelho, o do verde e o do azul. No arquivo são as letras na ordem em
+/// que a fita as espera, como "GRB".
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Order([usize; 3]);
+
+impl Order {
+    pub const LETTERS: [char; 3] = ['R', 'G', 'B'];
+    /// A mais comum das fitas.
+    pub const GRB: Order = Order([1, 0, 2]);
+
+    pub fn new(places: [usize; 3]) -> Option<Order> {
+        let mut seen = places;
+        seen.sort_unstable();
+        (seen == [0, 1, 2]).then_some(Order(places))
+    }
+
+    /// Acendendo só o primeiro byte viu-se a cor `first`, e só o segundo, a cor `second` (0 vermelho, 1 verde, 2 azul). A que
+    /// sobra é a do terceiro.
+    pub fn seen(first: usize, second: usize) -> Option<Order> {
+        let mut places = [2; 3];
+        *places.get_mut(first)? = 0;
+        *places.get_mut(second)? = 1;
+        Order::new(places)
+    }
+
+    pub fn put(self, rgb: [u8; 3]) -> [u8; 3] {
+        let mut out = [0; 3];
+        (0..3).for_each(|k| out[self.0[k]] = rgb[k]);
+        out
+    }
+
+    /// O que entregar a um chip que já troca as cores por conta própria (`chip`), para saírem dele nesta ordem.
+    pub fn through(self, chip: Order, rgb: [u8; 3]) -> [u8; 3] {
+        let wanted = self.put(rgb);
+        chip.0.map(|place| wanted[place])
+    }
+}
+
+impl TryFrom<String> for Order {
+    type Error = String;
+    fn try_from(text: String) -> Result<Order, String> {
+        let place = |letter: char| text.chars().position(|c| c.eq_ignore_ascii_case(&letter));
+        let places = Order::LETTERS.map(|l| place(l).unwrap_or(3));
+        Order::new(places).filter(|_| text.len() == 3).ok_or_else(|| format!("ordem inválida: {text}"))
+    }
+}
+
+impl From<Order> for String {
+    fn from(order: Order) -> String {
+        (0..3).filter_map(|place| order.0.iter().position(|p| *p == place)).map(|k| Order::LETTERS[k]).collect()
+    }
+}
+
 impl TryFrom<String> for Rgb {
     type Error = String;
     fn try_from(text: String) -> Result<Rgb, String> {
@@ -103,6 +157,31 @@ mod tests {
         for ruim in ["", "#fff", "#gg0000", "#ff80001", "ação!!"] {
             assert_eq!(Rgb::parse(ruim), None, "{ruim}");
         }
+    }
+
+    #[test]
+    fn a_ordem_vai_e_volta_do_texto_e_leva_cada_cor_ao_lugar() {
+        for text in ["RGB", "RBG", "GRB", "GBR", "BRG", "BGR"] {
+            let order = Order::try_from(text.to_string()).unwrap();
+            assert_eq!(String::from(order), text);
+            let bytes = order.put([b'R', b'G', b'B']);
+            assert_eq!(std::str::from_utf8(&bytes), Ok(text));
+            // Passando por um chip que troca as cores, o que sai dele é o mesmo.
+            for chip in ["RGB", "GRB", "BRG"].map(|t| Order::try_from(t.to_string()).unwrap()) {
+                assert_eq!(chip.put(order.through(chip, [b'R', b'G', b'B'])), bytes, "{text}");
+            }
+        }
+        for bad in ["", "RG", "RGG", "RGBW", "XYZ"] {
+            assert!(Order::try_from(bad.to_string()).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn as_duas_cores_vistas_dizem_a_ordem() {
+        // Uma fita que espera verde, vermelho e azul mostra verde no primeiro byte e vermelho no segundo.
+        assert_eq!(Order::seen(1, 0).map(String::from).as_deref(), Some("GRB"));
+        assert_eq!(Order::seen(2, 0).map(String::from).as_deref(), Some("BRG"));
+        assert_eq!((Order::seen(1, 1), Order::seen(3, 0)), (None, None));
     }
 
     #[test]

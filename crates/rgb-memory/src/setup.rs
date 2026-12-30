@@ -39,11 +39,17 @@ fn home() -> io::Result<PathBuf> {
     }
 }
 
+/// A pasta System32, também perguntada ao Windows.
+pub fn system() -> io::Result<PathBuf> {
+    let mut path = [0u16; 260];
+    match unsafe { GetSystemDirectoryW(path.as_mut_ptr(), 260) } as usize {
+        len @ 1..260 => Ok(PathBuf::from(String::from_utf16_lossy(&path[..len]))),
+        _ => Err(io::Error::last_os_error()),
+    }
+}
+
 fn tasks(args: &[&str]) -> io::Result<bool> {
-    let mut system = [0u16; 260];
-    let len = unsafe { GetSystemDirectoryW(system.as_mut_ptr(), 260) } as usize;
-    let program = PathBuf::from(String::from_utf16_lossy(&system[..len])).join("schtasks.exe");
-    Ok(Command::new(program).args(args).creation_flags(CREATE_NO_WINDOW).status()?.success())
+    Ok(Command::new(system()?.join("schtasks.exe")).args(args).creation_flags(CREATE_NO_WINDOW).status()?.success())
 }
 
 /// O número de conta (SID) de quem deu o "Sim": a tarefa vale só para essa pessoa.
@@ -122,6 +128,8 @@ pub fn install() -> io::Result<()> {
     if !made? {
         return Err(io::Error::other("a tarefa não foi criada"));
     }
+    // Sem o driver, o ajudante ainda serve às ventoinhas: a falha dele não desfaz o que já deu certo.
+    let _ = crate::driver::mend(&folder);
     tell_engine();
     Ok(())
 }
@@ -135,6 +143,7 @@ pub fn remove() -> io::Result<()> {
     if program.exists() {
         std::fs::remove_file(&program)?;
     }
+    crate::driver::forget(&folder);
     // Só sai se estiver vazia.
     let _ = std::fs::remove_dir(&folder);
     tell_engine();

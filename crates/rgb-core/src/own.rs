@@ -53,13 +53,15 @@ pub struct Layer {
     pub blend: Blend,
     /// Quantas vezes o desenho se repete na peça.
     pub count: u8,
+    /// De 0 a 100, a sensibilidade de quem segue o som; 50 não muda nada.
+    pub hearing: u8,
     pub tune: Tune,
 }
 
 impl Default for Layer {
     fn default() -> Layer {
         let colors = vec![Rgb(255, 80, 16), Rgb(80, 120, 255)];
-        Layer { shape: Shape::default(), motion: Motion::default(), beat: Beat::default(), blend: Blend::default(), count: 1, tune: Tune { colors, ..Tune::default() } }
+        Layer { shape: Shape::default(), motion: Motion::default(), beat: Beat::default(), blend: Blend::default(), count: 1, hearing: 50, tune: Tune { colors, ..Tune::default() } }
     }
 }
 
@@ -84,6 +86,7 @@ impl Own {
         }
         for l in &mut self.layers {
             l.count = l.count.clamp(*COUNT.start(), *COUNT.end());
+            l.hearing = l.hearing.min(100);
             l.tune.colors.truncate(6);
             if l.tune.colors.is_empty() {
                 l.tune.colors.push(Rgb(255, 255, 255));
@@ -183,7 +186,7 @@ impl Layer {
                 (0.08 + bump(0.12, 0.06) + 0.65 * bump(0.34, 0.08)).min(1.0)
             }
             Beat::Flicker => 0.45 + 0.55 * noise(t * 6.0, 3.0),
-            Beat::Sound => 0.03 + 0.97 * heard(live.sound[0], 0.5),
+            Beat::Sound => 0.03 + 0.97 * heard(live.sound[0], f32::from(self.hearing.min(100)) / 100.0),
         };
         (color, power * force)
     }
@@ -197,6 +200,7 @@ pub fn starters() -> Vec<Own> {
         beat,
         blend,
         count,
+        hearing: 50,
         tune: Tune { colors: colors.to_vec(), speed, size, reverse: false },
     };
     vec![
@@ -276,6 +280,17 @@ mod tests {
         own.layers[1] = Layer { blend: Blend::Mask, ..Layer::default() };
         let cut = frame(&own, 1.0, 20);
         assert!(cut.iter().all(|c| c[1] == 0.0 && c[2] == 0.0) && cut.iter().any(|c| c[0] > 0.6) && cut.iter().any(|c| c[0] < 0.2));
+    }
+
+    #[test]
+    fn a_sensibilidade_muda_o_quanto_o_som_acende() {
+        let look = |hearing| {
+            let own = one(Layer { shape: Shape::Solid, beat: Beat::Sound, hearing, tune: Tune { colors: vec![Rgb(255, 255, 255)], ..Tune::default() }, ..Layer::default() });
+            let mut out = [BLACK; 1];
+            own.render(1.0, &Live { sound: [0.3; Live::PAST], ..Live::default() }, &mut out);
+            out[0][0]
+        };
+        assert!(look(0) < look(50) && look(50) < look(100));
     }
 
     #[test]

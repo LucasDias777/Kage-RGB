@@ -2,6 +2,8 @@
 //!
 //! Aqui só há cor. O comando que grava na memória dele (0xAA no registrador de aplicar) não existe de propósito.
 
+use std::time::Duration;
+
 use crate::smbus::{Fault, LIGHTS, SmBus};
 
 const NAME: u16 = 0x1000;
@@ -64,6 +66,8 @@ pub fn sticks(bus: &SmBus) -> Result<Vec<Stick>, Fault> {
             let Some(free) = LIGHTS.into_iter().filter(|a| *a != SHARED).find(|a| bus.receive(*a) == Err(Fault::Silent)) else { break };
             set(bus, SHARED, SLOT, slot)?;
             set(bus, SHARED, ADDRESS, free << 1)?;
+            // O pente leva um instante para atender no endereço novo.
+            std::thread::sleep(Duration::from_millis(1));
         }
         LIGHTS.into_iter().filter(|a| is_light(bus, *a)).map(|a| describe(bus, a)).collect()
     })
@@ -82,6 +86,12 @@ impl Stick {
             set(bus, self.address, DIRECT, u8::from(on))?;
             set(bus, self.address, APPLY, 1)
         })
+    }
+
+    /// Se o pente voltou ao efeito do próprio chip, por um soluço de energia ou por outro programa, retoma as cores daqui.
+    pub fn keep(&self, bus: &SmBus) -> Result<(), Fault> {
+        let direct = bus.hold(|bus| get(bus, self.address, DIRECT))?;
+        if direct == 1 { Ok(()) } else { self.take(bus, true) }
     }
 
     /// Pinta os LEDs que mudaram desde `before`; sem ele, pinta todos. `now` sai com o que o pente ficou mostrando.

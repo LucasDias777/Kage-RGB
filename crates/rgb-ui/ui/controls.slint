@@ -597,3 +597,36 @@ export component TextBox inherits Rectangle {
         background: input.has-focus ? Theme.accent-text : Theme.field-underline;
     }
 }
+
+export component Label inherits Text {
+    color: Theme.secondary;
+    font-size: 12px;
+}
+
+// Um nome, o valor e o controle embaixo.
+export component Tuning inherits VerticalLayout {
+    in property <string> label;
+    in property <float> value;
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <string> unit: "%";
+    callback moved(float);
+    alignment: start;
+    HorizontalLayout {
+        Label { text: root.label; }
+        Label { text: Math.round(slider.shown) + root.unit; horizontal-alignment: right; }
+    }
+    Rectangle {
+        min-width: 90px;
+        height: 32px;
+        slider := RangeSlider {
+            width: 100%;
+            accessible-label: root.label;
+            minimum: root.minimum;
+            maximum: root.maximum;
+            value: root.value;
+            moved(v) => { root.moved(v); }
+            released(v) => { root.moved(v); }
+        }
+    }
+}

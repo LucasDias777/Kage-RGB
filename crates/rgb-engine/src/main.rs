@@ -7,12 +7,13 @@ mod lights;
 mod memory;
 
 use std::cell::RefCell;
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{Sender, channel};
+use std::time::Duration;
 use std::{mem, ptr};
 
 use lights::Order;
 use rgb_core::release::{Ask, Known, LOOK_ARG, OPEN_ARG, is_newer};
-use rgb_core::state::{ENGINE_CLASS, MSG_FANS, MSG_FIND, MSG_MEMORY, MSG_RELOAD};
+use rgb_core::state::{ENGINE_CLASS, MSG_FANS, MSG_FIND, MSG_MEMORY, MSG_ORDER, MSG_RELOAD};
 use rgb_core::{Config, Effect, Family, now};
 use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -22,7 +23,7 @@ use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW, GetSystemMetrics,
-    DEVICE_NOTIFY_WINDOW_HANDLE, HMENU, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, MF_CHECKED, MF_POPUP, MF_SEPARATOR, MF_STRING, MSG, PBT_APMRESUMEAUTOMATIC, PBT_POWERSETTINGCHANGE, PostMessageW, PostQuitMessage,
+    DEVICE_NOTIFY_WINDOW_HANDLE, HMENU, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, MF_CHECKED, MF_POPUP, MF_SEPARATOR, MF_STRING, MSG, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, PBT_POWERSETTINGCHANGE, PostMessageW, PostQuitMessage,
     RegisterClassW, RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, SetMenuDefaultItem, SetTimer, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
     WM_CLOSE, WM_DESTROY, WM_ENDSESSION, WM_LBUTTONDBLCLK, WM_NULL, WM_POWERBROADCAST, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_OVERLAPPED,
 };
@@ -41,6 +42,8 @@ const ID_PRESET: usize = 1000;
 const LOOK: usize = 1;
 const FIRST_LOOK: u32 = 30_000;
 const NEXT_LOOK: u32 = 12 * 60 * 60 * 1000;
+/// Quanto segurar a suspensão até as luzes se apagarem. O Windows dá 2 segundos a cada programa.
+const LIGHTS_OUT: Duration = Duration::from_millis(1_500);
 
 struct App {
     orders: Sender<Order>,
@@ -95,12 +98,19 @@ fn order(order: Order) {
 }
 
 /// Deixa as luzes numa cor parada e espera o chip receber.
-fn finish() {
-    order(Order::Quit);
+fn finish(shutdown: bool) {
+    order(Order::Quit { shutdown });
     let thread = APP.with_borrow_mut(|app| app.as_mut().and_then(|a| a.lights.take()));
     if let Some(thread) = thread {
         let _ = thread.join();
     }
+}
+
+/// Apaga tudo e espera: dormindo, a placa-mãe continua alimentando os LEDs, e o último quadro ficaria aceso a noite inteira.
+fn sleep() {
+    let (done, wait) = channel();
+    order(Order::Sleep(done));
+    let _ = wait.recv_timeout(LIGHTS_OUT);
 }
 
 unsafe extern "system" fn events(window: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -111,6 +121,7 @@ unsafe extern "system" fn events(window: HWND, msg: u32, wparam: WPARAM, lparam:
             order(Order::Play(config));
         }
         MSG_FIND => order(Order::Find(wparam)),
+        MSG_ORDER => order(Order::Raw(wparam as u32, lparam as usize)),
         MSG_MEMORY => order(Order::Memory),
         MSG_FANS => order(Order::Look),
         WM_TIMER if wparam == LOOK => {
@@ -122,19 +133,20 @@ unsafe extern "system" fn events(window: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         MSG_TRAY if lparam as u32 == WM_LBUTTONDBLCLK => open_window(&[]),
         MSG_TRAY if lparam as u32 == WM_RBUTTONUP => menu(window),
+        WM_POWERBROADCAST if wparam as u32 == PBT_APMSUSPEND => sleep(),
         WM_POWERBROADCAST if wparam as u32 == PBT_APMRESUMEAUTOMATIC => order(Order::Reopen),
         WM_POWERBROADCAST if wparam as u32 == PBT_POWERSETTINGCHANGE => {
             // O Windows só manda aqui o estado do monitor, que foi o único pedido: 0 é desligado.
             let on = unsafe { (*(lparam as *const POWERBROADCAST_SETTING)).Data[0] } != 0;
             order(Order::Screen(on));
         }
-        WM_ENDSESSION if wparam != 0 => finish(),
+        WM_ENDSESSION if wparam != 0 => finish(true),
         WM_CLOSE => unsafe {
             DestroyWindow(window);
         },
         WM_DESTROY => {
             show_tray(window, false);
-            finish();
+            finish(false);
             unsafe { PostQuitMessage(0) };
         }
         _ if APP.with_borrow(|a| a.as_ref().is_some_and(|a| a.taskbar == msg && a.tray)) => tray(window, NIM_ADD),

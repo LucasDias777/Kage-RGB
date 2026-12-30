@@ -85,9 +85,14 @@ fn engine() -> HWND {
 }
 
 pub fn tell(message: u32, value: usize) {
+    tell_both(message, value, 0);
+}
+
+/// Uma mensagem com dois números.
+pub fn tell_both(message: u32, value: usize, more: isize) {
     let engine = engine();
     if !engine.is_null() && !rehearsal() {
-        unsafe { PostMessageW(engine, message, value, 0) };
+        unsafe { PostMessageW(engine, message, value, more) };
     }
 }
 

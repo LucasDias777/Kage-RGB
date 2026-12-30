@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::Config;
+use crate::memory::Trouble;
 
 /// A janela invisível do motor, e as mensagens que ele entende.
 pub const ENGINE_CLASS: &str = "KageRgbEvents";
@@ -18,6 +19,9 @@ pub const FIND_ALL: usize = 0xFFFF;
 pub const MSG_MEMORY: u32 = 0x8003;
 /// WM_APP + 4: a janela está mostrando a velocidade das ventoinhas e quer uma medida nova.
 pub const MSG_FANS: u32 = 0x8004;
+/// WM_APP + 5: acende só um dos três bytes de cor nas saídas de uma peça, para a pessoa dizer que cor viu. O número da peça vai em
+/// wparam (0 termina) e o byte, de 0 a 2, em lparam.
+pub const MSG_ORDER: u32 = 0x8005;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -35,8 +39,10 @@ pub struct State {
     pub chip: String,
     /// O ajudante da memória está instalado e respondeu.
     pub memory: bool,
-    /// O ajudante instalado é de uma versão que ainda não conhece as ventoinhas.
-    pub outdated: bool,
+    /// A versão do combinado que ele fala; 0, sem ajudante.
+    pub helper: u8,
+    /// Por que não há pente nenhum, quando não há.
+    pub trouble: Trouble,
     /// As ventoinhas que dá para acelerar, na última medida.
     pub fan: Option<Fan>,
     /// Quantos LEDs há em cada pente encontrado.

@@ -29,10 +29,11 @@ pub struct Hit {
 
 const MOST: usize = 10;
 /// O que há em cada página, com outras palavras que a pessoa pode usar. As seções dos Ajustes, na ordem do menu delas.
-const PLACES: [(&str, &str, Found); 16] = [
+const PLACES: [(&str, &str, Found); 21] = [
     ("Tema claro ou escuro", "aparencia cor janela windows sistema", Found::Setting(0)),
     ("Apagar com o monitor", "tela descanso desligar", Found::Setting(1)),
     ("Ao sair do Kage RGB", "fechar desligar", Found::Setting(1)),
+    ("Ao desligar o PC", "sair apagar manter", Found::Setting(1)),
     ("Brilho à noite", "horario noturno escurecer intensidade", Found::Setting(1)),
     ("Velocidade das ventoinhas", "rotacao rpm acelerar cooler fan radiador temperatura", Found::Setting(2)),
     ("Onde a janela abre", "posicao centralizar", Found::Setting(3)),
@@ -42,6 +43,10 @@ const PLACES: [(&str, &str, Found); 16] = [
     ("Motor das luzes", "reiniciar", Found::Setting(4)),
     ("Pasta de dados", "configuração arquivo", Found::Setting(4)),
     ("Carrossel", "trocar sozinho alternar roda", Found::Page(3)),
+    ("Importar presets", "arquivo abrir receber", Found::Page(3)),
+    ("Exportar presets", "arquivo salvar compartilhar", Found::Page(3)),
+    ("Ordem das cores", "trocada errada vermelho verde azul rgb grb montagem", Found::Page(1)),
+    ("Conectores de 12 V", "led_c1 led_c2 led_cpu fita cooler montagem", Found::Page(1)),
     ("Conectores D_LED1 e D_LED2", "montagem cabo placa-mae", Found::Page(1)),
     ("Quantidade de LEDs", "montagem", Found::Page(1)),
     ("Controlador das ventoinhas", "repete sinal coolmoon montagem", Found::Page(1)),
@@ -108,6 +113,7 @@ pub fn search(config: &Config, text: &str) -> Vec<Hit> {
             rgb_core::Kind::Strip => "fita led",
             rgb_core::Kind::Memory => "ram pente asgard",
             rgb_core::Kind::Graphics => "gpu rtx pny",
+            rgb_core::Kind::Plain => "fita 12v",
             rgb_core::Kind::Board => "",
         };
         add(Found::Part(p.id), &p.name, more, "Peça");

@@ -5,9 +5,11 @@ use std::time::{Duration, Instant};
 
 use rgb_core::color::to_led;
 use rgb_core::state::FIND_ALL;
-use rgb_core::config::FADE;
+use rgb_core::config::{FADE, STRIPS};
+use rgb_core::memory::Hello;
 use rgb_core::state::Fan;
 use rgb_core::{Color, Config, Effect, Group, Kind, Live, State, now};
+use rgb_core::Order as Places;
 use rgb_hw::Board;
 use rgb_hw::sense::{self, Graphics as Heat, Processor, Sound};
 
@@ -17,14 +19,19 @@ use crate::memory::Memory;
 const FRAME: Duration = Duration::from_micros(16_667);
 /// Sem o controlador, ou depois de ele recusar um comando, tenta de novo neste intervalo.
 const RETRY: Duration = Duration::from_secs(2);
-/// As saídas da placa que não são conector de fita endereçável. Nesta não há nada ligado nelas: ficam apagadas.
+/// As saídas da placa que não são conector de fita endereçável. A que a pessoa não disse que usa fica apagada.
 const PLAIN_MASK: u8 = 0b1001_1111;
-const STRIPS: [u8; 2] = [1 << 5, 1 << 6];
+/// Nelas a cor vai saída por saída, e o chip a segura: 15 vezes por segundo bastam para a fita inteira mudar de cor macia.
+const PLAIN_FRAME: Duration = Duration::from_millis(66);
+/// Quanto esperar a memória e a placa de vídeo apagarem antes de o PC dormir. O Windows dá 2 segundos.
+const LIGHTS_OUT: Duration = Duration::from_millis(900);
 /// De quanto em quanto o quadro vai inteiro, mesmo sem mudança: se um cabo perdeu um pedaço, ele se conserta.
 const REFRESH: Duration = Duration::from_secs(2);
 /// Quanto tempo a peça procurada pisca, e por quanto tempo as cores de montagem ficam se a janela sumir sem avisar.
 const FINDING: Duration = Duration::from_secs(4);
 const SETTING_UP: Duration = Duration::from_secs(30);
+/// Quanto tempo a cor de teste espera a resposta da pessoa.
+const ASKING: Duration = Duration::from_secs(90);
 /// Num controlador que repete, o desenho de uma peça se repete até aqui: uma faixa mais comprida não fica apagada no fim.
 const REPEAT: usize = 60;
 
@@ -32,8 +39,10 @@ pub enum Order {
     Play(Config),
     /// O que a janela pediu para achar: uma peça, todas (`FIND_ALL`) ou nada (0).
     Find(usize),
-    /// O ajudante: os LEDs de cada pente de memória, ou nada se ele não está; e se é de uma versão sem as ventoinhas.
-    Helper { sticks: Option<Vec<u8>>, outdated: bool },
+    /// Acende só um dos três bytes de cor nas saídas desta peça (0 termina).
+    Raw(u32, usize),
+    /// O que o ajudante contou, ou nada se ele não está.
+    Helper(Option<Hello>),
     /// A última medida das ventoinhas; nada se esta placa-mãe não deixa mexer nelas.
     Fan(Option<Fan>),
     /// A janela está mostrando a velocidade das ventoinhas.
@@ -44,9 +53,12 @@ pub enum Order {
     Memory,
     /// O monitor ligou ou desligou.
     Screen(bool),
+    /// O PC vai dormir: apaga tudo e avisa quando a luz já saiu.
+    Sleep(Sender<()>),
     /// O PC voltou da suspensão: os chips podem ter esquecido tudo.
     Reopen,
-    Quit,
+    /// `shutdown`: é o PC que está desligando.
+    Quit { shutdown: bool },
 }
 
 pub fn start(config: Config) -> (Sender<Order>, std::thread::JoinHandle<()>) {
@@ -58,10 +70,10 @@ pub fn start(config: Config) -> (Sender<Order>, std::thread::JoinHandle<()>) {
             memory,
             card,
             zones: 0,
-            sticks: None,
-            outdated: false,
+            helper: None,
             fan: None,
             screen: true,
+            asleep: false,
             riding: None,
             before: None,
             config,
@@ -69,6 +81,9 @@ pub fn start(config: Config) -> (Sender<Order>, std::thread::JoinHandle<()>) {
             state: None,
             refreshed: Instant::now(),
             finding: None,
+            raw: None,
+            plain: Vec::new(),
+            plain_at: None,
             live: Live::default(),
             sound: Sound::default(),
             processor: Processor::default(),
@@ -85,10 +100,10 @@ struct Lights {
     card: Graphics,
     /// Zonas de luz da placa de vídeo.
     zones: usize,
-    sticks: Option<Vec<u8>>,
-    outdated: bool,
+    helper: Option<Hello>,
     fan: Option<Fan>,
     screen: bool,
+    asleep: bool,
     /// O preset da vez no carrossel.
     riding: Option<usize>,
     /// O que estava nas luzes antes da troca, e quando ela começou.
@@ -98,6 +113,11 @@ struct Lights {
     state: Option<State>,
     refreshed: Instant,
     finding: Option<(usize, Instant)>,
+    /// A peça e o byte de cor do teste da ordem das cores.
+    raw: Option<(u32, usize, Instant)>,
+    /// A cor que cada saída de 12 V está segurando, e desde quando.
+    plain: Vec<(u8, [u8; 3])>,
+    plain_at: Option<Instant>,
     live: Live,
     sound: Sound,
     processor: Processor,
@@ -107,8 +127,15 @@ struct Lights {
 /// O que cada aparelho recebe num quadro, já em bytes na ordem vermelho, verde, azul.
 struct Frame {
     lines: [Vec<[u8; 3]>; 2],
+    /// As saídas de 12 V em uso.
+    plain: Vec<(u8, [u8; 3])>,
     sticks: Vec<[u8; 3]>,
     card: Vec<[u8; 3]>,
+}
+
+/// A ordem que o próprio chip diz ter.
+fn chip_order(board: &Board, strip: usize) -> Places {
+    Places::new(board.info.order[strip]).unwrap_or(Places::GRB)
 }
 
 impl Lights {
@@ -117,7 +144,7 @@ impl Lights {
         loop {
             let turn = self.config.next_turn(now()).map_or(REFRESH, Duration::from_secs_f64);
             let wait = if self.moving() { FRAME.saturating_sub(self.drawn.elapsed()) } else { REFRESH.min(turn) };
-            match orders.recv_timeout(if self.board.is_none() && self.sticks.is_none() && self.zones == 0 { RETRY } else { wait }) {
+            match orders.recv_timeout(if self.board.is_none() && self.helper.is_none() && self.zones == 0 { RETRY } else { wait }) {
                 Err(RecvTimeoutError::Timeout) => {
                     if self.board.is_none() && self.refreshed.elapsed() > RETRY {
                         self.connect();
@@ -129,6 +156,7 @@ impl Lights {
                     // Quem mexeu nas luzes quer ver o resultado na hora, sem passagem.
                     self.before = None;
                     self.riding = None;
+                    self.asleep = false;
                     self.arrange();
                 }
                 Ok(Order::Find(what)) => {
@@ -136,9 +164,13 @@ impl Lights {
                     self.finding = (what != 0).then(|| (what, Instant::now() + time));
                     self.arrange();
                 }
-                Ok(Order::Helper { sticks, outdated }) => {
-                    (self.sticks, self.outdated) = (sticks, outdated);
-                    if self.sticks.is_none() {
+                Ok(Order::Raw(part, byte)) => {
+                    self.raw = (part != 0).then(|| (part, byte.min(2), Instant::now() + ASKING));
+                    self.arrange();
+                }
+                Ok(Order::Helper(helper)) => {
+                    self.helper = helper;
+                    if self.helper.is_none() {
                         self.fan = None;
                     }
                     self.report();
@@ -156,23 +188,39 @@ impl Lights {
                 }
                 Ok(Order::Screen(on)) => {
                     self.screen = on;
+                    self.asleep &= !on;
                     self.draw();
+                }
+                Ok(Order::Sleep(done)) => {
+                    (self.asleep, self.finding, self.raw, self.plain_at) = (true, None, None, None);
+                    self.draw();
+                    let limit = Instant::now() + LIGHTS_OUT;
+                    self.memory.flush(limit);
+                    self.card.flush(limit);
+                    let _ = done.send(());
                 }
                 Ok(Order::Memory) => self.memory.reconnect(),
                 Ok(Order::Reopen) => {
+                    self.asleep = false;
                     self.board = None;
                     self.connect();
                     self.memory.reconnect();
                     self.card.reopen();
                 }
-                Ok(Order::Quit) | Err(RecvTimeoutError::Disconnected) => {
-                    self.settle();
-                    self.memory.quit();
-                    self.card.quit();
-                    return;
-                }
+                Ok(Order::Quit { shutdown }) => return self.leave(shutdown),
+                Err(RecvTimeoutError::Disconnected) => return self.leave(false),
             }
         }
+    }
+
+    fn leave(mut self, shutdown: bool) {
+        self.settle(shutdown);
+        self.memory.quit();
+        self.card.quit();
+    }
+
+    fn sticks(&self) -> &[u8] {
+        self.helper.as_ref().map_or(&[], |h| &h.sticks)
     }
 
     fn connect(&mut self) {
@@ -186,10 +234,11 @@ impl Lights {
         let state = State {
             connected: self.board.is_some(),
             chip: self.board.as_ref().map(|b| b.info.name.clone()).unwrap_or_default(),
-            memory: self.sticks.is_some(),
-            outdated: self.outdated,
+            memory: self.helper.is_some(),
+            helper: self.helper.as_ref().map_or(0, |h| h.version),
+            trouble: self.helper.as_ref().map(|h| h.trouble).unwrap_or_default(),
             fan: self.fan,
-            sticks: self.sticks.clone().unwrap_or_default(),
+            sticks: self.sticks().to_vec(),
             graphics: self.zones as u8,
         };
         if self.state.as_ref() != Some(&state) {
@@ -214,7 +263,7 @@ impl Lights {
     }
 
     fn lit(&self) -> bool {
-        self.config.on && (self.screen || !self.config.rest_with_screen)
+        self.config.on && !self.asleep && (self.screen || !self.config.rest_with_screen)
     }
 
     /// Troca de preset quando chega a vez do próximo.
@@ -239,13 +288,19 @@ impl Lights {
             self.config.match_state(state);
         }
         self.memory.speed_up(self.config.boost);
+        self.plain_at = None;
         self.check(|lights, board| {
             board.forget();
-            board.hold(PLAIN_MASK, [0; 3])?;
+            board.hold(PLAIN_MASK & !lights.plain_mask(), [0; 3])?;
             board.led_counts([0, 1].map(|s| lights.length(s).max(1)))?;
             board.direct([true; 2])
         });
         self.draw();
+    }
+
+    /// As saídas de 12 V que têm uma fita, um bit por saída.
+    fn plain_mask(&self) -> u8 {
+        self.config.parts.iter().filter(|p| p.kind == Kind::Plain).fold(0, |mask, p| mask | 1 << p.first) & PLAIN_MASK
     }
 
     fn length(&self, strip: usize) -> usize {
@@ -264,6 +319,9 @@ impl Lights {
         if self.config.uses(|e| e == Effect::Graphics) {
             self.live.graphics = self.heat.heat(step);
         }
+        if self.config.uses(|e| e == Effect::GraphicsLoad) {
+            self.live.graphics_load = self.heat.load(step);
+        }
     }
 
     fn compose(&self) -> Frame {
@@ -271,7 +329,8 @@ impl Lights {
         let level = if self.finding.is_some() { 1.0 } else if self.lit() { self.config.glow(sense::hour()) } else { 0.0 };
         let mut frame = Frame {
             lines: [0, 1].map(|s| vec![[0; 3]; self.length(s)]),
-            sticks: vec![[0; 3]; self.sticks.iter().flatten().map(|l| usize::from(*l)).sum()],
+            plain: Vec::new(),
+            sticks: vec![[0; 3]; self.sticks().iter().map(|l| usize::from(*l)).sum()],
             card: vec![[0; 3]; self.zones],
         };
         let paint = |part: &rgb_core::Part, leds: &[Color]| {
@@ -286,10 +345,11 @@ impl Lights {
             match part.kind {
                 Kind::Board => {}
                 Kind::Memory => {
-                    let before: usize = self.sticks.iter().flatten().take(usize::from(part.first)).map(|l| usize::from(*l)).sum();
+                    let before: usize = self.sticks().iter().take(usize::from(part.first)).map(|l| usize::from(*l)).sum();
                     frame.sticks.iter_mut().skip(before).zip(&shown).for_each(|(to, c)| *to = *c);
                 }
                 Kind::Graphics => frame.card.iter_mut().zip(&shown).for_each(|(to, c)| *to = *c),
+                Kind::Plain => frame.plain.push((part.first as u8, shown[0])),
                 // Ao procurar uma peça, as outras que dividem os LEDs com ela não a apagam.
                 _ if self.finding.is_some_and(|(id, _)| id != FIND_ALL) && shown[0] == [0; 3] => {}
                 _ => {
@@ -325,7 +385,7 @@ impl Lights {
     fn draw(&mut self) {
         let step = self.drawn.elapsed().as_secs_f32().min(0.2);
         self.drawn = Instant::now();
-        if self.finding.take_if(|(_, until)| Instant::now() > *until).is_some() {
+        if self.finding.take_if(|(_, until)| Instant::now() > *until).is_some() || self.raw.take_if(|(_, _, until)| Instant::now() > *until).is_some() {
             return self.arrange();
         }
         self.ride();
@@ -337,29 +397,47 @@ impl Lights {
         }
         let frame = self.compose();
         self.send(&frame);
-        self.check(|_, board| {
+        // No teste da ordem das cores, um byte só, sem ordem nenhuma, nas saídas da peça; as outras se apagam.
+        let raw = self.raw.map(|(part, byte, _)| {
+            let mut only = [0; 3];
+            only[byte] = 255;
+            (self.config.part(part).map(|p| p.outlets()).unwrap_or_default(), only)
+        });
+        let test = |outlet: u8| raw.as_ref().map(|(outlets, only)| if outlets.contains(&outlet) { *only } else { [0; 3] });
+        self.check(|lights, board| {
             if whole {
                 board.forget();
             }
             for (strip, line) in frame.lines.iter().enumerate().filter(|(_, l)| !l.is_empty()) {
-                let order = board.info.order[strip];
-                let mut bytes = vec![0; line.len() * 3];
-                for (to, rgb) in bytes.chunks_exact_mut(3).zip(line) {
-                    (0..3).for_each(|k| to[order[k]] = rgb[k]);
-                }
+                let order = lights.config.orders.get(&STRIPS[strip]).copied().unwrap_or_else(|| chip_order(board, strip));
+                let bytes: Vec<u8> = line.iter().flat_map(|rgb| test(STRIPS[strip]).unwrap_or_else(|| order.put(*rgb))).collect();
                 board.frame(strip, &bytes)?;
+            }
+            let fresh = whole || lights.plain_at.is_none();
+            if fresh || lights.plain_at.is_some_and(|at| at.elapsed() >= PLAIN_FRAME) {
+                let plain: Vec<(u8, [u8; 3])> = frame.plain.iter().map(|(o, rgb)| (*o, test(*o).unwrap_or_else(|| lights.plain_bytes(*o, *rgb)))).collect();
+                for (outlet, rgb) in plain.iter().filter(|p| fresh || !lights.plain.contains(p)) {
+                    board.hold(1 << outlet, *rgb)?;
+                }
+                (lights.plain, lights.plain_at) = (plain, Some(Instant::now()));
             }
             Ok(())
         });
     }
 
+    /// A cor de uma saída de 12 V na ordem em que a fita dela a espera.
+    fn plain_bytes(&self, outlet: u8, rgb: [u8; 3]) -> [u8; 3] {
+        self.config.orders.get(&outlet).map_or(rgb, |order| order.put(rgb))
+    }
+
     /// Ao sair: a cor principal de cada conector fica acesa, segurada pelo próprio chip, em vez de o último quadro congelar.
-    fn settle(&mut self) {
+    fn settle(&mut self, shutdown: bool) {
         self.finding = None;
         self.before = None;
-        self.config.on &= !self.config.dark_on_exit;
+        self.config.on &= !self.config.ends_dark(shutdown);
         let owns = self.config.own.clone();
-        for g in &mut self.config.groups {
+        // O que já está parado fica como está: a memória e a placa de vídeo seguram o desenho inteiro.
+        for g in self.config.groups.iter_mut().filter(|g| g.scene.own.is_some() || g.scene.effect.traits().animated) {
             let mut tune = g.scene.tune();
             tune.colors = vec![tune.colors.first().copied().unwrap_or(rgb_core::Rgb(255, 255, 255))];
             // De um efeito montado vale a cor da primeira camada.
@@ -371,11 +449,17 @@ impl Lights {
         }
         let frame = self.compose();
         self.send(&frame);
-        self.check(|_, board| {
-            for (bit, line) in STRIPS.into_iter().zip(&frame.lines) {
-                board.hold(bit, line.first().copied().unwrap_or([0; 3]))?;
+        self.check(|lights, board| {
+            for (strip, line) in frame.lines.iter().enumerate() {
+                // Na cor parada quem troca as cores de lugar é o chip, na ordem dele.
+                let (chip, rgb) = (chip_order(board, strip), line.first().copied().unwrap_or([0; 3]));
+                let order = lights.config.orders.get(&STRIPS[strip]).copied().unwrap_or(chip);
+                board.hold(1 << STRIPS[strip], order.through(chip, rgb))?;
             }
-            board.hold(PLAIN_MASK, [0; 3])?;
+            for (outlet, rgb) in &frame.plain {
+                board.hold(1 << outlet, lights.plain_bytes(*outlet, *rgb))?;
+            }
+            board.hold(PLAIN_MASK & !lights.plain_mask(), [0; 3])?;
             board.direct([false; 2])
         });
     }

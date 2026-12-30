@@ -2,7 +2,7 @@
 
 import { Theme, Pointer } from "theme.slint";
 import { SettingsPage } from "settings.slint";
-import { Icon, ToggleSwitch, RangeSlider, Segmented, SecondaryButton, TextButton, TabRow, TopTab, TextBox, CaptionButton } from "controls.slint";
+import { Icon, ToggleSwitch, RangeSlider, Segmented, SecondaryButton, TextButton, TabRow, TopTab, TextBox, CaptionButton, Label, Tuning } from "controls.slint";
 import { Strip, Shade } from "picker.slint";
 import { Stage, SpecItem } from "stage.slint";
 import { Editor, LayerItem } from "editor.slint";
@@ -71,10 +71,11 @@ component PresetCard inherits Rectangle {
     callback worn;
     callback ridden;
     callback overwritten;
+    callback shared;
     callback name-wanted;
     callback named(string);
     callback removed;
-    property <string> tip: ride.over ? ride.tip : keep.over ? keep.tip : pen.over ? pen.tip : bin.over ? bin.tip : "";
+    property <string> tip: ride.over ? ride.tip : keep.over ? keep.tip : share.over ? share.tip : pen.over ? pen.tip : bin.over ? bin.tip : "";
     border-radius: 8px;
     background: Theme.card;
     border-width: root.item.active ? 2px : 1px;
@@ -125,6 +126,7 @@ component PresetCard inherits Rectangle {
         }
         VerticalLayout { alignment: center; ride := TinyButton { icon: @image-url("icons/refresh-cw.svg"); tip: root.item.rides ? "Tirar do carrossel" : "Pôr no carrossel"; lit: root.item.rides; clicked => { root.ridden(); } } }
         VerticalLayout { alignment: center; keep := TinyButton { icon: @image-url("icons/save.svg"); tip: "Trocar pelas luzes de agora"; clicked => { root.overwritten(); } } }
+        VerticalLayout { alignment: center; share := TinyButton { icon: @image-url("icons/upload.svg"); tip: "Salvar num arquivo"; clicked => { root.shared(); } } }
         VerticalLayout { alignment: center; pen := TinyButton { icon: @image-url("icons/pencil.svg"); tip: "Renomear"; clicked => { root.name-wanted(); } } }
         VerticalLayout { alignment: center; bin := TinyButton { icon: @image-url("icons/trash.svg"); tip: "Excluir"; clicked => { root.removed(); } } }
     }
@@ -281,11 +283,6 @@ component Chip inherits Rectangle {
     }
 }
 
-component Label inherits Text {
-    color: Theme.secondary;
-    font-size: 12px;
-}
-
 component Swatch inherits Rectangle {
     in property <color> value;
     in property <bool> active;
@@ -313,6 +310,108 @@ component Swatch inherits Rectangle {
     }
 }
 
+// As cores favoritas e, no espaço que sobra, as prontas. A estrela guarda a cor de agora, ou a tira das favoritas.
+component ColorShelf inherits Rectangle {
+    in property <[color]> shades;
+    in property <bool> favored;
+    callback starred();
+    callback picked(int);
+    width: 226px;
+    height: 52px;
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 23px;
+        height: 23px;
+        border-radius: 11.5px;
+        background: star.has-hover ? Theme.control-hover : Theme.control;
+        border-width: 1px;
+        border-color: root.favored ? Theme.accent-text : Theme.control-stroke;
+        accessible-role: button;
+        accessible-label: root.favored ? "Tirar das favoritas" : "Guardar nas favoritas";
+        accessible-checked: root.favored;
+        accessible-action-default => { root.starred(); }
+        Icon { width: 13px; height: 13px; source: @image-url("icons/star.svg"); colorize: root.favored ? Theme.accent-text : star.has-hover ? Theme.text : Theme.secondary; }
+        star := TouchArea { mouse-cursor: pointer; clicked => { root.starred(); } }
+    }
+    for shade[i] in root.shades: Rectangle {
+        x: Math.mod(i + 1, 8) * 29px;
+        y: Math.floor((i + 1) / 8) * 29px;
+        width: 23px;
+        height: 23px;
+        border-radius: 11.5px;
+        background: shade;
+        border-width: over.has-hover ? 2px : 1px;
+        border-color: over.has-hover ? Theme.text : Theme.control-stroke;
+        accessible-role: button;
+        accessible-label: "Cor pronta " + (i + 1);
+        accessible-action-default => { root.picked(i); }
+        over := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); } }
+    }
+}
+
+// Os LEDs da peça, um a um. O botão esquerdo pinta, até arrastando, e o direito pega a cor que está ali.
+component Canvas inherits Rectangle {
+    in property <[color]> leds;
+    in property <int> columns: 8;
+    callback painted(int);
+    callback taken(int);
+    property <int> rows: Math.max(1, Math.ceil(root.leds.length / root.columns));
+    property <length> step-x: Math.min(48px, (self.width + 4px) / Math.max(1, root.columns));
+    property <length> step-y: Math.min(36px, (self.height + 4px) / root.rows);
+    for shade[i] in root.leds: Rectangle {
+        x: Math.mod(i, root.columns) * root.step-x;
+        y: Math.floor(i / root.columns) * root.step-y;
+        width: root.step-x - 4px;
+        height: root.step-y - 4px;
+        border-radius: Math.min(5px, self.height / 3);
+        background: shade;
+        border-width: 1px;
+        border-color: touch.has-hover && touch.at == i ? Theme.text : Theme.control-stroke;
+        accessible-role: button;
+        accessible-label: "LED " + (i + 1);
+        accessible-action-default => { root.painted(i); }
+    }
+    touch := TouchArea {
+        property <int> over-x: Math.floor(self.mouse-x / root.step-x);
+        property <int> over-y: Math.floor(self.mouse-y / root.step-y);
+        property <int> at: self.over-x >= 0 && self.over-x < root.columns && self.over-y >= 0 && self.over-y * root.columns + self.over-x < root.leds.length ? self.over-y * root.columns + self.over-x : -1;
+        property <bool> painting;
+        mouse-cursor: self.at >= 0 ? MouseCursor.pointer : MouseCursor.default;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && self.at >= 0 {
+                if e.button == PointerEventButton.left {
+                    self.painting = true;
+                    root.painted(self.at);
+                } else if e.button == PointerEventButton.right {
+                    root.taken(self.at);
+                }
+            }
+            if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel { self.painting = false; }
+        }
+        changed at => { if self.painting && self.at >= 0 { root.painted(self.at); } }
+    }
+}
+
+// Uma saída de 12 V. Ligada, um clique no nome a escolhe.
+component Outlet inherits Rectangle {
+    in property <string> name;
+    in property <bool> chosen;
+    in-out property <bool> used;
+    callback toggled(bool);
+    callback clicked();
+    height: 38px;
+    border-radius: 5px;
+    background: root.chosen ? Theme.selected : root.used && over.has-hover ? Theme.card-hover : transparent;
+    over := TouchArea { mouse-cursor: root.used ? MouseCursor.pointer : MouseCursor.default; clicked => { if root.used { root.clicked(); } } }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text { horizontal-stretch: 1; text: root.name; color: root.used ? Theme.text : Theme.secondary; font-size: 14px; vertical-alignment: center; }
+        VerticalLayout { alignment: center; ToggleSwitch { checked <=> root.used; toggled(v) => { root.toggled(v); } } }
+    }
+}
+
 component RoundButton inherits Rectangle {
     in property <image> icon;
     in property <string> label;
@@ -330,33 +429,6 @@ component RoundButton inherits Rectangle {
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
-    }
-}
-
-component Tuning inherits VerticalLayout {
-    in property <string> label;
-    in property <float> value;
-    in property <float> minimum: 0;
-    in property <float> maximum: 100;
-    in property <string> unit: "%";
-    callback moved(float);
-    alignment: start;
-    HorizontalLayout {
-        Label { text: root.label; }
-        Label { text: Math.round(slider.shown) + root.unit; horizontal-alignment: right; }
-    }
-    Rectangle {
-        min-width: 90px;
-        height: 32px;
-        slider := RangeSlider {
-            width: 100%;
-            accessible-label: root.label;
-            minimum: root.minimum;
-            maximum: root.maximum;
-            value: root.value;
-            moved(v) => { root.moved(v); }
-            released(v) => { root.moved(v); }
-        }
     }
 }
 
@@ -407,6 +479,41 @@ component Status inherits HorizontalLayout {
         Label { text: root.text; wrap: word-wrap; }
     }
     @children
+}
+
+// As mesmas cores num quadro que abre por cima.
+component ShelfButton inherits Rectangle {
+    in property <[color]> shades;
+    in property <bool> favored;
+    callback starred();
+    callback picked(int);
+    width: button.width;
+    height: button.height;
+    button := RoundButton {
+        icon: @image-url("icons/star.svg");
+        label: "Cores favoritas e prontas";
+        clicked => { shelf.show(); }
+    }
+    shelf := PopupWindow {
+        x: 0;
+        y: -82px;
+        width: 250px;
+        height: 76px;
+        Rectangle {
+            background: Theme.flyout;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.control-stroke;
+        }
+        ColorShelf {
+            x: 12px;
+            y: 12px;
+            shades: root.shades;
+            favored: root.favored;
+            starred => { root.starred(); }
+            picked(i) => { root.picked(i); }
+        }
+    }
 }
 
 export component AppWindow inherits Window {
@@ -478,6 +585,15 @@ export component AppWindow inherits Window {
     callback preset-overwritten(int);
     callback preset-named(int, string);
     callback preset-removed(int);
+    callback preset-shared(int);
+    callback presets-shared();
+    callback presets-wanted();
+    // O arquivo escolhido foi lido e espera para entrar.
+    callback presets-arrived();
+    // O que acabou de acontecer, por alguns segundos, no pé da janela.
+    in-out property <string> notice;
+    in-out property <bool> notice-bad;
+    callback noticed(string, bool);
     callback carousel-changed(bool);
     callback carousel-every-changed(int);
     callback carousel-order-changed(int);
@@ -535,6 +651,8 @@ export component AppWindow inherits Window {
     in property <bool> editing;
     in property <bool> mine;
     in property <float> count;
+    in property <float> hearing;
+    callback hearing-changed(float);
     in property <[LayerItem]> layers;
     in property <int> layer;
     in property <bool> layer-can-add;
@@ -582,6 +700,18 @@ export component AppWindow inherits Window {
     in property <float> saturation;
     in property <float> value;
     in-out property <string> hex;
+    // As cores prontas, e se a de agora é uma das favoritas.
+    in property <[color]> shades;
+    in property <bool> favored;
+    callback shade-picked(int);
+    callback favor-toggled();
+    // Pintar: a cor do pincel e os LEDs do desenho. Sem LEDs, o efeito é outro.
+    in property <color> brush;
+    in property <[color]> canvas;
+    in property <int> canvas-columns: 8;
+    callback led-painted(int);
+    callback led-taken(int);
+    callback canvas-filled();
     // Que parte da lista de efeitos está à vista, em pontos.
     out property <length> list-top;
     out property <length> list-height;
@@ -619,11 +749,14 @@ export component AppWindow inherits Window {
     in property <bool> connected;
     in property <string> chip;
     in property <bool> memory;
-    in property <int> sticks;
+    // O que dizer da memória, se ela acende, e o botão que resolve; vazio, não há o que fazer.
+    in property <string> memory-note;
+    in property <bool> memory-good;
+    in property <string> memory-action;
     in property <bool> memory-busy;
     in property <string> rival;
     in-out property <int> mirrored;
-    // A peça escolhida: 0 ventoinha, 1 bomba, 2 faixa, 3 memória, 5 placa de vídeo.
+    // A peça escolhida: 0 ventoinha, 1 bomba, 2 faixa, 3 memória, 5 placa de vídeo, 6 saída de 12 V.
     in property <int> piece-kind;
     in property <string> piece-name;
     in-out property <int> piece-port;
@@ -636,6 +769,20 @@ export component AppWindow inherits Window {
     callback piece-leds-changed(float);
     callback piece-moved(int);
     callback piece-found();
+    // A ordem das cores da peça; vazia, a do próprio chip. A pergunta: 0 nenhuma, 1 a primeira cor, 2 a segunda.
+    in property <string> piece-order;
+    in property <int> order-step;
+    in property <int> order-first;
+    callback order-asked();
+    callback order-seen(int);
+    callback order-dropped();
+    callback order-automatic();
+    in-out property <bool> outlet-c1;
+    in-out property <bool> outlet-c2;
+    in-out property <bool> outlet-cpu;
+    in property <string> outlet-chosen;
+    callback outlet-toggled(int, bool);
+    callback outlet-picked(int);
 
     in property <int> card-zones;
 
@@ -648,6 +795,8 @@ export component AppWindow inherits Window {
     in-out property <bool> tray;
     in-out property <bool> rest-with-screen;
     in-out property <int> on-exit;
+    in-out property <int> on-shutdown;
+    callback on-shutdown-changed(int);
     in-out property <int> opening;
     in property <string> window-size;
     in property <bool> engine-running;
@@ -833,6 +982,8 @@ export component AppWindow inherits Window {
                 motion: root.layer-motion;
                 beat: root.layer-beat;
                 blend: root.layer-blend;
+                hearing: root.hearing;
+                hearing-changed(v) => { root.hearing-changed(v); }
                 closed => { root.own-closed(); }
                 named(t) => { root.own-named(t); }
                 removed => { root.own-removed(); }
@@ -998,7 +1149,13 @@ export component AppWindow inherits Window {
                                 width: 226px;
                                 spacing: 8px;
                                 alignment: start;
-                                HorizontalLayout {
+                                if root.canvas.length > 0: HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 8px;
+                                    Swatch { value: root.brush; label: "Cor do pincel"; }
+                                    Text { text: "Pincel"; color: Theme.secondary; font-size: 13px; vertical-alignment: center; }
+                                }
+                                if root.canvas.length == 0: HorizontalLayout {
                                     alignment: start;
                                     spacing: 5px;
                                     for c[i] in root.colors: Swatch {
@@ -1010,11 +1167,14 @@ export component AppWindow inherits Window {
                                     if root.can-add: RoundButton { icon: @image-url("icons/plus.svg"); label: "Adicionar cor"; clicked => { root.color-added(); } }
                                 }
                                 HorizontalLayout {
-                                    spacing: 10px;
-                                    TextBox { width: 104px; text <=> root.hex; edited(t) => { root.hex-typed(t); } }
+                                    spacing: 8px;
+                                    TextBox { width: 98px; text <=> root.hex; edited(t) => { root.hex-typed(t); } }
+                                    // Onde as paletas ocupam o lugar, as cores prontas abrem por cima.
+                                    if root.has-palettes: ShelfButton { shades: root.shades; favored: root.favored; starred => { root.favor-toggled(); } picked(i) => { root.shade-picked(i); } }
                                     if root.can-remove: TextButton { icon: @image-url("icons/x.svg"); text: "Tirar cor"; clicked => { root.color-removed(); } }
                                     Rectangle { horizontal-stretch: 1; }
                                 }
+                                if !root.has-palettes: ColorShelf { shades: root.shades; favored: root.favored; starred => { root.favor-toggled(); } picked(i) => { root.shade-picked(i); } }
                                 if root.has-palettes: Rectangle {
                                     height: 54px;
                                     for p[i] in root.palettes: Rectangle {
@@ -1034,7 +1194,25 @@ export component AppWindow inherits Window {
                                     }
                                 }
                             }
-                            VerticalLayout {
+                            if root.canvas.length > 0: VerticalLayout {
+                                max-width: 100000px;
+                                horizontal-stretch: 1;
+                                spacing: 8px;
+                                HorizontalLayout {
+                                    height: 28px;
+                                    Label { horizontal-stretch: 1; text: "Clique ou arraste para pintar cada LED"; vertical-alignment: center; overflow: elide; }
+                                    VerticalLayout { alignment: center; TextButton { icon: @image-url("icons/droplets.svg"); text: "Pintar tudo"; clicked => { root.canvas-filled(); } } }
+                                }
+                                Canvas { vertical-stretch: 1; leds: root.canvas; columns: root.canvas-columns; painted(i) => { root.led-painted(i); } taken(i) => { root.led-taken(i); } }
+                                if root.has-travel: Segmented {
+                                    max-width: 320px;
+                                    small: true;
+                                    options: ["Igual em cada peça", "Uma pintura só"];
+                                    selected <=> root.travel;
+                                    changed(i) => { root.travel-changed(i); }
+                                }
+                            }
+                            if root.canvas.length == 0: VerticalLayout {
                                 // Sem controle nenhum nesta coluna, ela continua larga: senão a janela inteira encolheria.
                                 max-width: 100000px;
                                 horizontal-stretch: 1;
@@ -1136,7 +1314,11 @@ export component AppWindow inherits Window {
                     }
                 }
             }
-            VerticalLayout {
+            Flickable {
+                width: 340px;
+                content-width: 340px;
+                content-height: setup.preferred-height;
+                setup := VerticalLayout {
                 width: 340px;
                 spacing: 12px;
                 alignment: start;
@@ -1150,10 +1332,13 @@ export component AppWindow inherits Window {
                             text: root.connected ? root.chip : "Controlador de luz não encontrado.";
                         }
                         Status {
-                            good: root.memory && root.sticks > 0;
+                            good: root.memory-good;
                             title: "Memória RAM";
-                            text: root.memory ? (root.sticks == 0 ? "Nenhum pente com luz encontrado." : root.sticks + (root.sticks == 1 ? " pente com luz" : " pentes com luz")) : "O Windows pede a sua permissão uma vez.";
-                            if !root.memory: SecondaryButton { text: root.memory-busy ? "Ativando" : "Ativar"; enabled: !root.memory-busy; clicked => { root.memory-wanted(); } }
+                            text: root.memory-note;
+                            if root.memory-action != "": VerticalLayout {
+                                alignment: center;
+                                SecondaryButton { text: root.memory-busy ? "Aguarde" : root.memory-action; enabled: !root.memory-busy; clicked => { root.memory-wanted(); } }
+                            }
                         }
                         Status {
                             good: root.card-zones > 0;
@@ -1200,7 +1385,59 @@ export component AppWindow inherits Window {
                             SecondaryButton { horizontal-stretch: 1; text: "Antes"; enabled: !root.piece-first; clicked => { root.piece-moved(-1); } }
                             SecondaryButton { horizontal-stretch: 1; text: "Depois"; enabled: !root.piece-last; clicked => { root.piece-moved(1); } }
                         }
+                        if (root.piece-kind < 3 || root.piece-kind == 6) && root.order-step == 0: HorizontalLayout {
+                            spacing: 8px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                Label { text: "Ordem das cores"; }
+                                Text { text: root.piece-order == "" ? "Automática" : root.piece-order; color: Theme.text; font-size: 14px; }
+                            }
+                            if root.piece-order != "": VerticalLayout { alignment: center; SecondaryButton { text: "Automática"; clicked => { root.order-automatic(); } } }
+                            VerticalLayout { alignment: center; SecondaryButton { text: "Acertar"; clicked => { root.order-asked(); } } }
+                        }
+                        if root.order-step > 0: VerticalLayout {
+                            spacing: 10px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { horizontal-stretch: 1; wrap: word-wrap; text: root.order-step == 1 ? "Que cor esta luz mostra agora?" : "E agora, que cor ela mostra?"; color: Theme.text; font-size: 14px; vertical-alignment: center; }
+                                TextButton { icon: @image-url("icons/x.svg"); text: "Cancelar"; clicked => { root.order-dropped(); } }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                for name[i] in ["Vermelho", "Verde", "Azul"]: SecondaryButton {
+                                    width: (setup.width - 48px) / 3;
+                                    text: name;
+                                    // A mesma cor não sai duas vezes.
+                                    enabled: root.order-step == 1 || i != root.order-first;
+                                    clicked => { root.order-seen(i); }
+                                }
+                            }
+                        }
                     }
+                }
+                Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        padding-bottom: 8px;
+                        spacing: 8px;
+                        VerticalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 2px;
+                            Text { text: "Conectores de 12 V"; color: Theme.text; font-size: 14px; }
+                            Label { text: "Ligue os que estiverem em uso, com uma fita ou o cooler do processador. Cada um tem uma cor só por vez."; wrap: word-wrap; }
+                        }
+                        VerticalLayout {
+                            Outlet { name: "LED_C1"; used <=> root.outlet-c1; chosen: root.outlet-chosen == self.name; toggled(v) => { root.outlet-toggled(1, v); } clicked => { root.outlet-picked(1); } }
+                            Outlet { name: "LED_C2"; used <=> root.outlet-c2; chosen: root.outlet-chosen == self.name; toggled(v) => { root.outlet-toggled(4, v); } clicked => { root.outlet-picked(4); } }
+                            Outlet { name: "LED_CPU"; used <=> root.outlet-cpu; chosen: root.outlet-chosen == self.name; toggled(v) => { root.outlet-toggled(2, v); } clicked => { root.outlet-picked(2); } }
+                        }
+                    }
+                }
                 }
             }
         }
@@ -1245,6 +1482,15 @@ export component AppWindow inherits Window {
                     SteadySwitch { checked <=> root.carousel; toggled(v) => { root.carousel-changed(v); } }
                 }
             }
+            HorizontalLayout {
+                height: 32px;
+                padding-left: 2px;
+                padding-right: 6px;
+                spacing: 20px;
+                Text { horizontal-stretch: 1; text: "Seus presets"; color: Theme.text; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+                TextButton { icon: @image-url("icons/download.svg"); text: "Importar"; clicked => { root.presets-wanted(); } }
+                if root.presets.length > 0: TextButton { icon: @image-url("icons/upload.svg"); text: "Exportar todos"; clicked => { root.presets-shared(); } }
+            }
             shelf := Flickable {
                 vertical-stretch: 1;
                 property <length> cell: (self.width - (root.preset-columns - 1) * 12px) / root.preset-columns;
@@ -1264,6 +1510,7 @@ export component AppWindow inherits Window {
                     worn => { root.preset-worn(i); }
                     ridden => { root.preset-ridden(i); }
                     overwritten => { root.preset-overwritten(i); }
+                    shared => { root.preset-shared(i); }
                     name-wanted => { root.naming = i; }
                     named(name) => { root.naming = -1; root.preset-named(i, name); }
                     removed => { root.naming = -1; root.preset-removed(i); }
@@ -1305,6 +1552,8 @@ export component AppWindow inherits Window {
             rest-changed(v) => { root.rest-changed(v); }
             on-exit <=> root.on-exit;
             on-exit-changed(i) => { root.on-exit-changed(i); }
+            on-shutdown <=> root.on-shutdown;
+            on-shutdown-changed(i) => { root.on-shutdown-changed(i); }
             night <=> root.night;
             night-from: root.night-from;
             night-to: root.night-to;
@@ -1397,6 +1646,28 @@ export component AppWindow inherits Window {
         install => { root.dialog = 1; root.apply-update(); }
         later => { root.update-later(); }
         close => { root.update-card = false; }
+    }
+
+    if root.notice != "" && root.dialog == 0: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 28px;
+        width: said.preferred-width;
+        height: 42px;
+        border-radius: 8px;
+        background: Theme.flyout;
+        border-width: 1px;
+        border-color: Theme.control-stroke;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #00000080;
+        accessible-role: text;
+        accessible-label: root.notice;
+        said := HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 18px;
+            spacing: 10px;
+            VerticalLayout { alignment: center; Icon { source: root.notice-bad ? @image-url("icons/triangle-alert.svg") : @image-url("icons/check.svg"); colorize: root.notice-bad ? Theme.danger : Theme.accent-text; } }
+            Text { text: root.notice; color: Theme.text; font-size: 14px; vertical-alignment: center; }
+        }
     }
 
     if root.dialog != 0: Rectangle {

@@ -1,4 +1,4 @@
-//! O que o PC está fazendo: o volume do som, o uso do processador e a temperatura da placa de vídeo. Só leitura, sem administrador.
+//! O que o PC está fazendo: o volume do som, o uso do processador e a temperatura e o uso da placa de vídeo. Só leitura, sem administrador.
 //!
 //! Nada é gravado nem escutado: do som, só se lê o ponteiro do medidor que o Windows já mantém.
 
@@ -144,19 +144,48 @@ impl Processor {
     }
 }
 
-/// A temperatura da placa de vídeo NVIDIA, pela biblioteca que vem com o driver.
+/// Um número da placa de vídeo, perguntado de vez em quando e alisado.
 #[derive(Default)]
-pub struct Graphics {
-    /// A função que lê e a placa. `None` por dentro: não há placa NVIDIA.
-    source: Option<Option<(ReadHeat, *mut c_void)>>,
+struct Dial {
     asked: Option<Instant>,
     shown: Option<f32>,
     real: f32,
 }
 
-type ReadHeat = unsafe extern "C" fn(*mut c_void, i32, *mut u32) -> i32;
+impl Dial {
+    /// `quick` é quanto da diferença some por segundo.
+    fn read(&mut self, every: Duration, quick: f32, step: f32, ask: impl FnOnce() -> Option<f32>) -> f32 {
+        if self.asked.is_none_or(|at| at.elapsed() > every) {
+            self.asked = Some(Instant::now());
+            self.real = ask().unwrap_or(self.real);
+        }
+        let shown = self.shown.get_or_insert(self.real);
+        *shown += (self.real - *shown) * (1.0 - (-quick * step).exp());
+        *shown
+    }
+}
 
-fn nvml() -> Option<(ReadHeat, *mut c_void)> {
+/// A temperatura e o uso da placa de vídeo NVIDIA, pela biblioteca que vem com o driver.
+#[derive(Default)]
+pub struct Graphics {
+    /// `None` por dentro: não há placa NVIDIA.
+    source: Option<Option<Nvidia>>,
+    heat: Dial,
+    load: Dial,
+}
+
+type ReadHeat = unsafe extern "C" fn(*mut c_void, i32, *mut u32) -> i32;
+/// Escreve dois números de 0 a 100: o uso da placa e o da memória dela.
+type ReadLoad = unsafe extern "C" fn(*mut c_void, *mut [u32; 2]) -> i32;
+
+#[derive(Clone, Copy)]
+struct Nvidia {
+    card: *mut c_void,
+    heat: ReadHeat,
+    load: ReadLoad,
+}
+
+fn nvml() -> Option<Nvidia> {
     unsafe {
         let name: Vec<u16> = "nvml.dll\0".encode_utf16().collect();
         let library = LoadLibraryExW(name.as_ptr(), ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -165,26 +194,32 @@ fn nvml() -> Option<(ReadHeat, *mut c_void)> {
         }
         let init: unsafe extern "C" fn() -> i32 = mem::transmute(GetProcAddress(library, c"nvmlInit_v2".as_ptr().cast())?);
         let first: unsafe extern "C" fn(u32, *mut *mut c_void) -> i32 = mem::transmute(GetProcAddress(library, c"nvmlDeviceGetHandleByIndex_v2".as_ptr().cast())?);
-        let read: ReadHeat = mem::transmute(GetProcAddress(library, c"nvmlDeviceGetTemperature".as_ptr().cast())?);
+        let heat: ReadHeat = mem::transmute(GetProcAddress(library, c"nvmlDeviceGetTemperature".as_ptr().cast())?);
+        let load: ReadLoad = mem::transmute(GetProcAddress(library, c"nvmlDeviceGetUtilizationRates".as_ptr().cast())?);
         let mut card = ptr::null_mut();
-        (init() == 0 && first(0, &mut card) == 0).then_some((read, card))
+        (init() == 0 && first(0, &mut card) == 0).then_some(Nvidia { card, heat, load })
     }
 }
 
 impl Graphics {
+    /// Em graus.
     pub fn heat(&mut self, step: f32) -> f32 {
-        if self.asked.is_none_or(|at| at.elapsed() > Duration::from_secs(1)) {
-            self.asked = Some(Instant::now());
-            if let Some((read, card)) = *self.source.get_or_insert_with(nvml) {
-                let mut value = 0;
-                if unsafe { read(card, 0, &mut value) } == 0 {
-                    self.real = value as f32;
-                }
-            }
-        }
-        let shown = self.shown.get_or_insert(self.real);
-        *shown += (self.real - *shown) * (1.0 - (-step).exp());
-        *shown
+        let source = &mut self.source;
+        self.heat.read(Duration::from_secs(1), 1.0, step, || {
+            let it = (*source.get_or_insert_with(nvml))?;
+            let mut value = 0;
+            (unsafe { (it.heat)(it.card, 0, &mut value) } == 0).then_some(value as f32)
+        })
+    }
+
+    /// De 0 a 1.
+    pub fn load(&mut self, step: f32) -> f32 {
+        let source = &mut self.source;
+        self.load.read(Duration::from_millis(500), 2.0, step, || {
+            let it = (*source.get_or_insert_with(nvml))?;
+            let mut value = [0; 2];
+            (unsafe { (it.load)(it.card, &mut value) } == 0).then_some(value[0].min(100) as f32 / 100.0)
+        })
     }
 }
 
@@ -218,9 +253,9 @@ mod tests {
         for _ in 0..3 {
             assert!((0.0..=1.0).contains(&s.level(0.1)));
             assert!((0.0..=1.0).contains(&p.load(0.1)));
-            assert!((0.0..=120.0).contains(&g.heat(0.1)));
+            assert!((0.0..=120.0).contains(&g.heat(0.1)) && (0.0..=1.0).contains(&g.load(0.1)));
             std::thread::sleep(Duration::from_millis(520));
         }
-        println!("processador {:.2}, placa de vídeo {:.0} graus, medidor de som aberto: {}", p.shown, g.real, s.meter.is_some());
+        println!("processador {:.2}, placa de vídeo {:.0} graus e uso {:.2}, medidor de som aberto: {}", p.shown, g.heat.real, g.load.real, s.meter.is_some());
     }
 }

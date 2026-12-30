@@ -43,7 +43,7 @@ pub fn piece_of(config: &Config, part: &Part) -> Option<&'static str> {
         Kind::Memory => from(12, 4),
         Kind::Strip => from(16, 1),
         Kind::Graphics => from(17, 1),
-        Kind::Board => None,
+        Kind::Board | Kind::Plain => None,
     }
 }
 

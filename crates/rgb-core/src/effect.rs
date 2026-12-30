@@ -64,6 +64,8 @@ pub enum Effect {
     Radar,
     Dawn,
     Chess,
+    Paint,
+    GraphicsLoad,
 }
 
 /// Como a janela separa os efeitos.
@@ -89,6 +91,8 @@ pub struct Live {
     pub processor: f32,
     /// Temperatura da placa de vídeo, em graus.
     pub graphics: f32,
+    /// Uso da placa de vídeo, de 0 a 1.
+    pub graphics_load: f32,
 }
 
 impl Live {
@@ -97,9 +101,12 @@ impl Live {
 
 impl Default for Live {
     fn default() -> Live {
-        Live { sound: [0.0; Live::PAST], processor: 0.0, graphics: 30.0 }
+        Live { sound: [0.0; Live::PAST], processor: 0.0, graphics: 30.0, graphics_load: 0.0 }
     }
 }
+
+/// Quantos LEDs cabem numa pintura.
+pub const CANVAS: usize = 240;
 
 /// O que dá para ajustar em cada efeito.
 pub struct Traits {
@@ -132,8 +139,9 @@ impl Default for Tune {
 
 impl Effect {
     /// Na ordem da tela.
-    pub const ALL: [Effect; 56] = [
+    pub const ALL: [Effect; 58] = [
         Effect::Static,
+        Effect::Paint,
         Effect::Breathing,
         Effect::RainbowBreathing,
         Effect::Heartbeat,
@@ -188,17 +196,18 @@ impl Effect {
         Effect::SoundPulse,
         Effect::SoundWave,
         Effect::Processor,
+        Effect::GraphicsLoad,
         Effect::Graphics,
     ];
 
     pub fn family(self) -> Family {
         match self {
-            Effect::Static | Effect::Breathing | Effect::RainbowBreathing | Effect::Heartbeat | Effect::Flash | Effect::DoubleFlash => Family::Simple,
+            Effect::Static | Effect::Paint | Effect::Breathing | Effect::RainbowBreathing | Effect::Heartbeat | Effect::Flash | Effect::DoubleFlash => Family::Simple,
             Effect::Cycle | Effect::Random | Effect::Neon | Effect::StillRainbow | Effect::Tour => Family::Simple,
             Effect::Fire | Effect::Aurora | Effect::Plasma | Effect::Rain | Effect::Ripple => Family::Ambient,
             Effect::Twinkle | Effect::ShootingStar | Effect::Lightning | Effect::Confetti => Family::Ambient,
             Effect::Candle | Effect::Lava | Effect::Kaleidoscope | Effect::Tide | Effect::Dawn | Effect::Code => Family::Ambient,
-            Effect::SoundLevel | Effect::SoundPulse | Effect::SoundWave | Effect::Processor | Effect::Graphics => Family::Reactive,
+            Effect::SoundLevel | Effect::SoundPulse | Effect::SoundWave | Effect::Processor | Effect::GraphicsLoad | Effect::Graphics => Family::Reactive,
             _ => Family::Motion,
         }
     }
@@ -216,6 +225,7 @@ impl Effect {
         let t = |name, colors, animated, direction, size| Traits { name, colors, animated, direction, size };
         match self {
             Effect::Static => t("Fixo", (1, 1), false, false, None),
+            Effect::Paint => t("Pintar", (1, CANVAS), false, false, None),
             Effect::Breathing => t("Respirar", (1, 6), true, false, None),
             Effect::Cycle => t("Ciclo de cores", (2, 6), true, false, None),
             Effect::Rainbow => t("Arco-íris", (0, 0), true, true, Some("Largura")),
@@ -233,7 +243,7 @@ impl Effect {
             Effect::Plasma => t("Plasma", (2, 6), true, false, Some("Largura")),
             Effect::Heartbeat => t("Batimento", (1, 6), true, false, None),
             Effect::RainbowBreathing => t("Respirar arco-íris", (0, 0), true, true, Some("Largura")),
-            Effect::Flash => t("Piscar", (1, 6), true, false, None),
+            Effect::Flash => t("Piscar", (1, 6), true, false, Some("Duração")),
             Effect::DoubleFlash => t("Piscar duplo", (1, 6), true, false, None),
             Effect::Lightning => t("Relâmpago", (1, 6), true, false, Some("Quantidade")),
             Effect::Random => t("Aleatório", (0, 0), true, false, None),
@@ -256,6 +266,7 @@ impl Effect {
             Effect::SoundPulse => t("Pulso do som", (1, 6), true, false, Some("Sensibilidade")),
             Effect::SoundWave => t("Onda do som", (1, 6), true, true, Some("Sensibilidade")),
             Effect::Processor => t("Uso do processador", (2, 6), true, false, None),
+            Effect::GraphicsLoad => t("Uso da placa de vídeo", (2, 6), true, false, None),
             Effect::Graphics => t("Temperatura", (2, 6), true, false, None),
             Effect::Tour => t("Passar por todos", (0, 0), true, false, None),
             Effect::Siren => t("Sirene", (2, 6), true, false, None),
@@ -278,6 +289,16 @@ impl Effect {
     pub fn default_tune(self) -> Tune {
         let colors: &[Rgb] = match self {
             Effect::Static => &[Rgb(45, 212, 191)],
+            Effect::Paint => &[
+                Rgb(255, 60, 60),
+                Rgb(255, 150, 40),
+                Rgb(255, 220, 60),
+                Rgb(70, 220, 100),
+                Rgb(40, 210, 210),
+                Rgb(60, 120, 255),
+                Rgb(150, 80, 255),
+                Rgb(255, 70, 180),
+            ],
             Effect::Breathing => &[Rgb(45, 212, 191), Rgb(96, 120, 255)],
             Effect::Cycle => &[Rgb(255, 40, 60), Rgb(255, 180, 0), Rgb(40, 220, 90), Rgb(40, 140, 255), Rgb(190, 60, 255)],
             Effect::Rainbow => &[],
@@ -326,7 +347,7 @@ impl Effect {
             Effect::Radar => &[Rgb(40, 255, 120)],
             Effect::Dawn => &[Rgb(20, 20, 90), Rgb(200, 50, 110), Rgb(255, 130, 50), Rgb(255, 225, 170)],
             Effect::Chess => &[Rgb(255, 80, 16), Rgb(60, 90, 255)],
-            Effect::Processor | Effect::Graphics => &[Rgb(40, 140, 255), Rgb(60, 220, 120), Rgb(255, 190, 40), Rgb(255, 40, 40)],
+            Effect::Processor | Effect::GraphicsLoad | Effect::Graphics => &[Rgb(40, 140, 255), Rgb(60, 220, 120), Rgb(255, 190, 40), Rgb(255, 40, 40)],
         };
         Tune { colors: colors.to_vec(), ..Tune::default() }
     }
@@ -348,6 +369,11 @@ impl Effect {
     pub fn render(self, tune: &Tune, seconds: f64, live: &Live, out: &mut [Color]) {
         let own;
         let source = if tune.colors.len() < self.traits().colors.0 { own = self.fit(tune.clone()).colors; &own } else { &tune.colors };
+        if self == Effect::Paint {
+            // Cada LED com a cor que a pessoa pôs nele. Numa peça maior que a pintura, ela recomeça.
+            out.iter_mut().zip(source.iter().cycle()).for_each(|(led, c)| *led = c.color());
+            return;
+        }
         let mut list = [BLACK; 6];
         let used = source.len().min(6);
         for (to, from) in list.iter_mut().zip(source) {
@@ -479,7 +505,7 @@ impl Effect {
             }
             Effect::Flash => {
                 let f = t * 0.9;
-                scale(pick(c, f as u32), flash(f.fract(), 0.45))
+                scale(pick(c, f as u32), flash(f.fract(), 0.05 + 0.8 * s))
             }
             Effect::DoubleFlash => {
                 let f = t * 0.6;
@@ -607,6 +633,7 @@ impl Effect {
                 scale(pal(c, far * 0.6 - t * 0.04), 0.03 + 0.97 * level)
             }
             Effect::Processor => reading(c, live.processor, x, t),
+            Effect::GraphicsLoad => reading(c, live.graphics_load, x, t),
             Effect::Graphics => reading(c, (live.graphics - 30.0) / 50.0, x, t),
             Effect::Siren => {
                 let f = t * 0.8;
@@ -698,8 +725,8 @@ impl Effect {
                 let (k, turn) = (f as u32, smooth(((f.fract() - 0.72) / 0.28).max(0.0)));
                 mix(pick(c, i / wide + k), pick(c, i / wide + k + 1), turn)
             }
-            // Quem o desenha é o `tour`.
-            Effect::Tour => BLACK,
+            // Quem os desenha é o `render`.
+            Effect::Tour | Effect::Paint => BLACK,
         }
     }
 }
@@ -787,7 +814,7 @@ mod tests {
 
     /// Um PC com som tocando, a meia carga e morno.
     fn loud(at: f64) -> Live {
-        Live { sound: std::array::from_fn(|i| 0.5 + 0.4 * (at.rem_euclid(60.0) as f32 * 2.0 - i as f32 * 0.1).sin()), processor: 0.5, graphics: 60.0 }
+        Live { sound: std::array::from_fn(|i| 0.5 + 0.4 * (at.rem_euclid(60.0) as f32 * 2.0 - i as f32 * 0.1).sin()), processor: 0.5, graphics: 60.0, graphics_load: 0.5 }
     }
 
     fn frame(e: Effect, tune: &Tune, at: f64, n: usize) -> Vec<Color> {
@@ -857,8 +884,8 @@ mod tests {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), Effect::ALL.len());
-        // Se alguém criar um efeito e esquecer de pôr na lista, a contagem denuncia: o Chess é o último do enum.
-        assert_eq!(Effect::Chess as usize + 1, Effect::ALL.len());
+        // Se alguém criar um efeito e esquecer de pôr na lista, a contagem denuncia: o GraphicsLoad é o último do enum.
+        assert_eq!(Effect::GraphicsLoad as usize + 1, Effect::ALL.len());
     }
 
     #[test]
@@ -868,6 +895,21 @@ mod tests {
             e.render(&e.default_tune(), 3.0, &Live::default(), &mut out);
             assert!(out.iter().flatten().all(|v| *v < 0.1), "{e:?}");
         }
+    }
+
+    #[test]
+    fn a_pintura_poe_cada_cor_no_seu_led_e_recomeca_no_fim() {
+        let tune = Tune { colors: vec![Rgb(255, 0, 0), Rgb(0, 255, 0), Rgb(0, 0, 255)], ..Tune::default() };
+        let red = [1.0, 0.0, 0.0];
+        assert_eq!(frame(Effect::Paint, &tune, 5.0, 5), [red, [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], red, [0.0, 1.0, 0.0]]);
+        assert_eq!(Effect::Paint.fit(Tune { colors: vec![Rgb(1, 2, 3); 999], ..Tune::default() }).colors.len(), CANVAS);
+        assert_eq!(frame(Effect::Paint, &Tune::default(), 0.0, 2).len(), 2);
+    }
+
+    #[test]
+    fn a_duracao_diz_quanto_o_piscar_fica_aceso() {
+        let lit = |size: u8| (0..400).filter(|i| frame(Effect::Flash, &Tune { size, ..Effect::Flash.default_tune() }, f64::from(*i) * 0.01, 1)[0][0] > 0.5).count();
+        assert!(lit(0) < lit(50) && lit(50) < lit(100) && lit(0) > 0 && lit(100) < 400);
     }
 
     #[test]

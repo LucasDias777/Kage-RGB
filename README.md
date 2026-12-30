@@ -10,7 +10,7 @@
 </p>
 
 <p>
-  Ventoinhas, watercooler, memória, faixas e placa de vídeo, com 56 efeitos e um editor para montar os seus. Da família do <a href="https://github.com/LucasDias777/Kage">Kage</a>.
+  Ventoinhas, watercooler, memória, faixas e placa de vídeo, com 58 efeitos e um editor para montar os seus. Da família do <a href="https://github.com/LucasDias777/Kage">Kage</a>.
 </p>
 
 <br/>
@@ -18,7 +18,7 @@
 <p>
   <img alt="Windows 10 e 11" src="https://img.shields.io/badge/Windows-10_|_11-0078D4?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTEgMWgxMC40djEwLjRIMXpNMTIuNiAxSDIzdjEwLjRIMTIuNnpNMSAxMi42aDEwLjRWMjNIMXpNMTIuNiAxMi42SDIzVjIzSDEyLjZ6Ii8%2BPC9zdmc%2B" />
   <img alt="Rust" src="https://img.shields.io/badge/Rust-2024-CE422B?style=for-the-badge&logo=rust&logoColor=white" />
-  <img alt="Versão 0.9.0" src="https://img.shields.io/badge/Vers%C3%A3o-0.9.0-00c46a?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjI0IDI0IDIwOCAyMDgiPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDAgMTI4IDEyOCkiIGZpbGw9IiNGRjUwMTAiIGQ9Ik05MSAxMDdDODEgOTQgODAgNzEgODYgNTRDODkgNDYgOTQgNDIgMTAzIDM5TDE0NSAyNkMxNTYgMjMgMTY0IDI2IDE3MiAzMkMxODIgNDAgMTkxIDUzIDE5NiA2N0MxOTkgNzYgMTk0IDgzIDE4NCA4M0MxNTAgODEgMTI2IDg1IDEwNSAxMDdDMTAxIDExMSA5NSAxMTIgOTEgMTA3WiIvPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDEyMCAxMjggMTI4KSIgZmlsbD0iIzJBRUE5MyIgZD0iTTkxIDEwN0M4MSA5NCA4MCA3MSA4NiA1NEM4OSA0NiA5NCA0MiAxMDMgMzlMMTQ1IDI2QzE1NiAyMyAxNjQgMjYgMTcyIDMyQzE4MiA0MCAxOTEgNTMgMTk2IDY3QzE5OSA3NiAxOTQgODMgMTg0IDgzQzE1MCA4MSAxMjYgODUgMTA1IDEwN0MxMDEgMTExIDk1IDExMiA5MSAxMDdaIi8%2BPHBhdGggdHJhbnNmb3JtPSJyb3RhdGUoMjQwIDEyOCAxMjgpIiBmaWxsPSIjNDY4QUZGIiBkPSJNOTEgMTA3QzgxIDk0IDgwIDcxIDg2IDU0Qzg5IDQ2IDk0IDQyIDEwMyAzOUwxNDUgMjZDMTU2IDIzIDE2NCAyNiAxNzIgMzJDMTgyIDQwIDE5MSA1MyAxOTYgNjdDMTk5IDc2IDE5NCA4MyAxODQgODNDMTUwIDgxIDEyNiA4NSAxMDUgMTA3QzEwMSAxMTEgOTUgMTEyIDkxIDEwN1oiLz48Y2lyY2xlIGN4PSIxMjgiIGN5PSIxMjgiIHI9IjIyIiBmaWxsPSIjRkZGOEYwIi8%2BPC9zdmc%2B" />
+  <img alt="Versão 0.9.1" src="https://img.shields.io/badge/Vers%C3%A3o-0.9.1-00c46a?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjI0IDI0IDIwOCAyMDgiPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDAgMTI4IDEyOCkiIGZpbGw9IiNGRjUwMTAiIGQ9Ik05MSAxMDdDODEgOTQgODAgNzEgODYgNTRDODkgNDYgOTQgNDIgMTAzIDM5TDE0NSAyNkMxNTYgMjMgMTY0IDI2IDE3MiAzMkMxODIgNDAgMTkxIDUzIDE5NiA2N0MxOTkgNzYgMTk0IDgzIDE4NCA4M0MxNTAgODEgMTI2IDg1IDEwNSAxMDdDMTAxIDExMSA5NSAxMTIgOTEgMTA3WiIvPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDEyMCAxMjggMTI4KSIgZmlsbD0iIzJBRUE5MyIgZD0iTTkxIDEwN0M4MSA5NCA4MCA3MSA4NiA1NEM4OSA0NiA5NCA0MiAxMDMgMzlMMTQ1IDI2QzE1NiAyMyAxNjQgMjYgMTcyIDMyQzE4MiA0MCAxOTEgNTMgMTk2IDY3QzE5OSA3NiAxOTQgODMgMTg0IDgzQzE1MCA4MSAxMjYgODUgMTA1IDEwN0MxMDEgMTExIDk1IDExMiA5MSAxMDdaIi8%2BPHBhdGggdHJhbnNmb3JtPSJyb3RhdGUoMjQwIDEyOCAxMjgpIiBmaWxsPSIjNDY4QUZGIiBkPSJNOTEgMTA3QzgxIDk0IDgwIDcxIDg2IDU0Qzg5IDQ2IDk0IDQyIDEwMyAzOUwxNDUgMjZDMTU2IDIzIDE2NCAyNiAxNzIgMzJDMTgyIDQwIDE5MSA1MyAxOTYgNjdDMTk5IDc2IDE5NCA4MyAxODQgODNDMTUwIDgxIDEyNiA4NSAxMDUgMTA3QzEwMSAxMTEgOTUgMTEyIDkxIDEwN1oiLz48Y2lyY2xlIGN4PSIxMjgiIGN5PSIxMjgiIHI9IjIyIiBmaWxsPSIjRkZGOEYwIi8%2BPC9zdmc%2B" />
   <img alt="Feito com Slint" src="https://img.shields.io/badge/Feito_com-Slint-2379F4?style=for-the-badge&logo=slint&logoColor=white" />
 </p>
 
@@ -51,6 +51,7 @@
 
 - [O que o Kage RGB faz](#o-que-o-kage-rgb-faz)
 - [Aparelhos que funcionam](#aparelhos-que-funcionam)
+- [Teclas e atalhos](#teclas-e-atalhos)
 - [Leveza](#leveza)
 - [Como funciona](#como-funciona)
 - [Instalação](#instalação)
@@ -66,12 +67,14 @@
 | **Computador em 3D** | O gabinete inteiro, por dentro e por fora, com a luz de cada peça na mesma cor e no mesmo instante do gabinete de verdade. Arrastar gira os 360 graus e a roda do mouse aproxima |
 | **Um componente por vez** | Um clique abre a porta, tira o resto de cena e mostra a ficha: marca, modelo e números. As setas passam pelos 11 componentes e Esc volta |
 | **Tudo junto ou peça por peça** | Escolha uma peça, várias com Ctrl ou todas de uma vez. As escolhidas dividem o mesmo efeito, repetido em cada uma ou atravessando todas |
-| **56 efeitos** | De cor fixa a fogo, aurora, sirene e caleidoscópio, com até 6 cores, velocidade, tamanho e sentido. Três seguem a música, um segue o uso do processador e outro, a temperatura da placa de vídeo |
+| **58 efeitos** | De cor fixa a fogo, aurora, sirene e caleidoscópio, com até 6 cores, velocidade, tamanho e sentido. Três seguem a música, e outros três, o uso do processador, o uso e a temperatura da placa de vídeo |
+| **Pintar** | Escolha a cor e pinte LED por LED, arrastando: um desenho igual em cada peça ou um só que atravessa todas. As cores favoritas ficam à mão em todos os efeitos |
 | **Editor de efeitos** | Até quatro camadas, cada uma com forma, movimento, ritmo e cores. O computador em 3D mostra cada mudança na hora |
 | **Brilho** | Um geral e um por peça ou grupo, que também se apaga sozinho. À noite, tudo pode baixar num horário marcado |
-| **Presets e carrossel** | Guarde a aparência inteira com um nome e volte a ela com um clique, ou deixe os presets trocarem sozinhos, de 30 segundos a 1 hora |
+| **Presets e carrossel** | Guarde a aparência inteira com um nome e volte a ela com um clique, ou deixe os presets trocarem sozinhos, de 30 segundos a 1 hora. Para levar a outro computador, salve um ou todos num arquivo |
 | **Velocidade das ventoinhas** | Acelera as do conector SYS_FAN1, com o giro e a temperatura do processador ao vivo. Só do normal para cima: a placa-mãe continua regulando pela temperatura, e a bomba do watercooler fica de fora |
-| **Montagem** | Um teste acende cada conector com uma cor, para descobrir o que está ligado em qual |
+| **Montagem** | Um teste acende cada conector com uma cor, para descobrir o que está ligado em qual. Se uma fita mostra as cores trocadas, duas perguntas acertam |
+| **Teclas e atalhos** | O G HUB, o Stream Deck ou um atalho do Windows trocam o preset e ligam ou desligam as luzes |
 | **Atualização pelo app** | Procura versão nova sozinho, mostra o que muda e instala com um clique. A tela Novidades conta o que entrou em cada versão |
 | **Pesquisa** | Acha efeito, preset, peça ou ajuste pelo nome, direto na barra de título |
 | **Ícone na bandeja** | Liga, desliga, troca o preset ou o efeito e aciona o carrossel sem abrir a janela |
@@ -79,19 +82,25 @@
 <table>
   <tr>
     <td align="center"><img src="docs/imagens/editor.webp" alt="Editor de efeitos em camadas" width="400" /></td>
-    <td align="center"><img src="docs/imagens/presets.webp" alt="Presets e carrossel" width="400" /></td>
+    <td align="center"><img src="docs/imagens/pintar.webp" alt="As memórias pintadas LED por LED" width="400" /></td>
   </tr>
   <tr>
     <td align="center"><sub>Editor de efeitos em camadas</sub></td>
-    <td align="center"><sub>Presets e carrossel</sub></td>
+    <td align="center"><sub>Pintar LED por LED</sub></td>
   </tr>
   <tr>
+    <td align="center"><img src="docs/imagens/presets.webp" alt="Presets e carrossel" width="400" /></td>
     <td align="center"><img src="docs/imagens/montagem.webp" alt="Teste dos conectores" width="400" /></td>
-    <td align="center"><img src="docs/imagens/ajustes.webp" alt="Ajustes, com a miniatura de cada tema" width="400" /></td>
   </tr>
   <tr>
+    <td align="center"><sub>Presets e carrossel</sub></td>
     <td align="center"><sub>Teste dos conectores na Montagem</sub></td>
-    <td align="center"><sub>Ajustes, com a miniatura de cada tema</sub></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="docs/imagens/ajustes.webp" alt="Ajustes, com a miniatura de cada tema" width="400" /></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><sub>Ajustes, com a miniatura de cada tema</sub></td>
   </tr>
 </table>
 
@@ -103,11 +112,22 @@ O Kage RGB conversa direto com os chips de luz, então depende do que está dent
 |---|---|
 | **Placa-mãe Gigabyte com controlador ITE 5702** (RGB Fusion 2.0) | Funciona sem administrador. Testado na B550M AORUS ELITE |
 | **O que estiver nos conectores D_LED1 e D_LED2** | Ventoinhas, bomba, faixas e controladores de ventoinha. Num controlador que repete o sinal, todas as saídas mostram o mesmo |
-| **Memória com chip ENE, em placa AMD** | Precisa do driver MsIo, que vem com o RGB Fusion. Testado em 4 pentes Asgard Loki W2 |
+| **O que estiver nos conectores de 12 V**, LED_C1, LED_C2 e LED_CPU | Fitas comuns e cooler, com uma cor por vez cada um. Ainda não testado com uma fita ligada |
+| **Memória com chip ENE, em placa AMD** | Precisa do driver MsIo, que vem com o RGB Fusion e continua no PC depois de desinstalá-lo. Ao ativar a memória, o Kage RGB guarda uma cópia, para repor se ele sumir. Testado em 4 pentes Asgard Loki W2 |
 | **Placa de vídeo PNY da série 40, com 3 zonas** | Funciona sem administrador. Testado na RTX 4070 Ti XLR8 Verto |
 | **Velocidade das ventoinhas** | Só na B550M AORUS ELITE, no conector SYS_FAN1 |
 
 Em outro computador, o que não for reconhecido fica como está, e o desenho em 3D continua sendo o desta montagem. Feche o RGB Fusion e outros programas de luz antes de usar, para as cores não ficarem trocando.
+
+## Teclas e atalhos
+
+O `kage-rgb.exe` também obedece a comandos, sem abrir a janela. Use-os numa tecla do G HUB ou do Stream Deck, na opção de abrir um aplicativo, ou no **Destino** de um atalho do Windows:
+
+| Comando | O que faz |
+|---|---|
+| `kage-rgb.exe --preset "Pôr do sol"` | Põe o preset com este nome, sem diferença de acento ou maiúscula |
+| `kage-rgb.exe --luzes trocar` | Liga se estiver desligado, e desliga se estiver ligado |
+| `kage-rgb.exe --luzes ligar` | Liga as luzes. Com `desligar`, apaga |
 
 ## Leveza
 
@@ -171,7 +191,7 @@ O Kage RGB procura versão nova ao abrir e a cada 12 horas. Quando acha, avisa n
   <img src="docs/imagens/atualizacoes.webp" alt="Tela de atualizações" width="560" />
 </div>
 
-Se depois de atualizar aparecer um botão em **Ajustes** › **Ventoinhas**, clique para atualizar o ajudante também. A 0.8.0 ainda não se atualizava sozinha: nela, extraia o `Kage-RGB.zip` novo por cima.
+Se depois de atualizar aparecer um botão **Atualizar** na aba **Montagem**, clique para atualizar o ajudante também. A 0.8.0 ainda não se atualizava sozinha: nela, extraia o `Kage-RGB.zip` novo por cima.
 
 **Para remover:**
 

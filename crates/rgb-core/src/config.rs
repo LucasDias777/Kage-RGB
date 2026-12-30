@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::color::{BLACK, Color, Rgb, badge, mix, scale};
+use crate::color::{BLACK, Color, Order, Rgb, badge, mix, scale};
 use crate::effect::{Effect, Live, Tune, pace};
 use crate::own::{self, Own};
 use crate::state::State;
@@ -53,7 +53,16 @@ pub enum Kind {
     /// Só existe em arquivos antigos: esta placa-mãe não tem LED próprio.
     Board,
     Graphics,
+    /// Uma saída de 12 V da placa-mãe: a fita inteira tem uma cor só.
+    Plain,
 }
+
+/// Os números das saídas no chip da placa-mãe: as duas de fita endereçável, D_LED1 e D_LED2, e as de 12 V, com o nome escrito
+/// na placa.
+pub const STRIPS: [u8; 2] = [5, 6];
+pub const PLAIN: [(u8, &str); 3] = [(1, "LED_C1"), (4, "LED_C2"), (2, "LED_CPU")];
+/// Quantas cores favoritas a pessoa pode guardar.
+pub const FAVORITES: usize = 15;
 
 /// Onde a ventoinha fica no gabinete.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -118,7 +127,7 @@ pub struct Part {
     pub spot: Spot,
     #[serde(default)]
     pub port: Port,
-    /// O primeiro LED dela na fila do conector. No pente de memória, qual dos pentes.
+    /// O primeiro LED dela na fila do conector. No pente de memória, qual dos pentes; na saída de 12 V, o número dela no chip.
     #[serde(default)]
     pub first: u16,
     #[serde(default)]
@@ -134,6 +143,20 @@ impl Part {
     /// A bomba e as ventoinhas do radiador vêm do mesmo aparelho: um cabo só.
     pub fn cooler(&self) -> bool {
         self.kind == Kind::Pump || self.kind == Kind::Fan && self.spot == Spot::Top
+    }
+
+    /// Quantos LEDs o efeito pinta nela.
+    fn count(&self) -> usize {
+        usize::from(self.leds.max(1))
+    }
+
+    /// As saídas da placa-mãe que esta peça usa.
+    pub fn outlets(&self) -> Vec<u8> {
+        match self.kind {
+            Kind::Plain => vec![self.first as u8],
+            _ if self.wired() => (0..2).filter(|s| self.port.covers(*s)).map(|s| STRIPS[s]).collect(),
+            _ => Vec::new(),
+        }
     }
 
     pub fn range(&self) -> std::ops::Range<usize> {
@@ -294,6 +317,9 @@ pub struct Config {
     pub carousel: Carousel,
     /// Os efeitos que a pessoa montou.
     pub own: Vec<Own>,
+    pub favorites: Vec<Rgb>,
+    /// A ordem das cores das saídas em que a do chip não serve.
+    pub orders: BTreeMap<u8, Order>,
     pub night: Night,
     /// O quanto as ventoinhas aceleram além do normal da placa-mãe, de 0 a 100. Menos que o normal não existe.
     pub boost: u8,
@@ -301,6 +327,8 @@ pub struct Config {
     pub rest_with_screen: bool,
     /// Ao fechar o motor, apaga em vez de deixar a cor principal acesa.
     pub dark_on_exit: bool,
+    /// O mesmo quando é o PC que desliga. Quem nunca escolheu tem o que vale ao fechar.
+    pub dark_on_shutdown: Option<bool>,
     pub tray: bool,
     pub theme: ThemeChoice,
     /// A ficha do componente recolhida, só com o nome.
@@ -333,10 +361,13 @@ impl Default for Config {
             presets: starters(),
             carousel: Carousel::default(),
             own: own::starters(),
+            favorites: Vec::new(),
+            orders: BTreeMap::new(),
             night: Night::default(),
             boost: 0,
             rest_with_screen: true,
             dark_on_exit: false,
+            dark_on_shutdown: None,
             tray: true,
             theme: ThemeChoice::default(),
             folded: false,
@@ -378,7 +409,7 @@ fn usual(kind: Kind) -> u16 {
     match kind {
         Kind::Strip => 20,
         Kind::Pump => 12,
-        Kind::Board => 1,
+        Kind::Board | Kind::Plain => 1,
         Kind::Graphics => 3,
         Kind::Fan | Kind::Memory => 8,
     }
@@ -459,6 +490,7 @@ impl Config {
             Kind::Memory => "Memória",
             Kind::Board => "Placa-mãe",
             Kind::Graphics => "Placa de vídeo",
+            Kind::Plain => "Fita de 12 V",
         };
         let taken = |name: &str| self.parts.iter().any(|p| p.name == name);
         let numbered = |n: usize| if n == 1 && !matches!(kind, Kind::Fan | Kind::Memory) { base.to_string() } else { format!("{base} {n}") };
@@ -472,6 +504,48 @@ impl Config {
         self.parts.retain(|p| p.id != id);
         self.line_up();
         self.tidy();
+    }
+
+    /// Diz que há uma fita numa saída de 12 V, ou que não há mais. Devolve a peça nova.
+    pub fn plug_plain(&mut self, outlet: u8, on: bool) -> Option<u32> {
+        let here = |p: &Part| p.kind == Kind::Plain && p.first == u16::from(outlet);
+        if !on {
+            self.parts.retain(|p| !here(p));
+        } else if let (Some((_, name)), false) = (PLAIN.iter().find(|(o, _)| *o == outlet), self.parts.iter().any(here)) {
+            let id = self.add(Kind::Plain, Spot::default());
+            if let Some(part) = self.parts.last_mut() {
+                (part.name, part.first) = ((*name).into(), u16::from(outlet));
+            }
+            self.tidy();
+            return Some(id);
+        }
+        self.tidy();
+        None
+    }
+
+    /// Muda a ordem das cores nas saídas desta peça; sem ordem, volta a valer a do chip.
+    pub fn set_order(&mut self, id: u32, order: Option<Order>) {
+        for outlet in self.part(id).map(Part::outlets).unwrap_or_default() {
+            match order {
+                Some(order) => drop(self.orders.insert(outlet, order)),
+                None => drop(self.orders.remove(&outlet)),
+            }
+        }
+    }
+
+    /// Guarda a cor nas favoritas, ou a tira de lá.
+    pub fn favor(&mut self, color: Rgb) {
+        if let Some(at) = self.favorites.iter().position(|c| *c == color) {
+            self.favorites.remove(at);
+        } else {
+            self.favorites.insert(0, color);
+            self.favorites.truncate(FAVORITES);
+        }
+    }
+
+    /// As luzes ficam apagadas ao sair, porque o programa fechou ou porque o PC está desligando.
+    pub fn ends_dark(&self, shutdown: bool) -> bool {
+        self.dark_on_shutdown.filter(|_| shutdown).unwrap_or(self.dark_on_exit)
     }
 
     pub fn part(&self, id: u32) -> Option<&Part> {
@@ -532,6 +606,8 @@ impl Config {
         match part.kind {
             Kind::Memory => badge(2 + usize::from(part.first)),
             Kind::Graphics => badge(6),
+            // Longe do vermelho e do azul, que são os dos conectores de fita.
+            Kind::Plain => badge(PLAIN.iter().position(|(o, _)| u16::from(*o) == part.first).map_or(7, |at| [7, 5, 4][at])),
             _ if self.mirrored => badge(strip),
             _ => badge(self.parts.iter().position(|p| p.id == part.id).unwrap_or(0)),
         }
@@ -544,6 +620,17 @@ impl Config {
 
     /// Cada peça em um grupo, e só um; grupo vazio some. Arquivo mexido à mão ou de outra versão sai daqui inteiro.
     pub fn tidy(&mut self) {
+        let mut seen = Vec::new();
+        self.parts.retain_mut(|p| {
+            if p.kind != Kind::Plain {
+                return true;
+            }
+            p.leds = 1;
+            let real = PLAIN.iter().any(|(o, _)| u16::from(*o) == p.first) && !seen.contains(&p.first);
+            seen.push(p.first);
+            real
+        });
+        self.favorites.truncate(FAVORITES);
         let ids: Vec<u32> = self.parts.iter().map(|p| p.id).collect();
         if let Some(scene) = self.all.take() {
             self.groups = vec![Group { scene, ..Group::default() }];
@@ -675,25 +762,37 @@ impl Config {
         });
     }
 
+    /// Onde começa o pedaço de cada peça do grupo, e quantos LEDs o desenho inteiro tem. Peças que repetem os LEDs uma da outra
+    /// dividem o mesmo pedaço; sem percurso, todas começam do zero e vale a mais comprida.
+    fn places(&self, g: &Group) -> (Vec<(&Part, usize)>, usize) {
+        let mut places: Vec<(&Part, usize)> = Vec::new();
+        let (mut total, mut longest) = (0, 0);
+        for p in self.parts.iter().filter(|p| g.parts.contains(&p.id)) {
+            let twin = places.iter().find(|(q, _)| q.mirrors(p) && q.leds == p.leds).map(|(_, at)| *at);
+            places.push((p, if g.across { twin.unwrap_or(total) } else { 0 }));
+            total += if twin.is_none() { p.count() } else { 0 };
+            longest = longest.max(p.count());
+        }
+        (places, if g.across { total } else { longest })
+    }
+
+    /// Quantos LEDs o desenho deste grupo tem, e quantos há em cada peça, se for a mesma quantidade em todas.
+    pub fn lamps(&self, g: &Group) -> (usize, Option<usize>) {
+        let (places, total) = self.places(g);
+        let first = places.first().map(|(p, _)| p.count());
+        (total, first.filter(|n| places.iter().all(|(p, _)| p.count() == *n)))
+    }
+
     /// As luzes de um preset, sem vesti-lo.
     pub fn play_groups(&self, groups: &[Group], now: f64, live: &Live, mut each: impl FnMut(&Part, &[Color])) {
         let mut leds = Vec::new();
         for g in groups {
-            let parts = || self.parts.iter().filter(|p| g.parts.contains(&p.id));
             let (tune, seconds) = (g.scene.tune(), now - g.since);
-            let count = |p: &Part| usize::from(p.leds.max(1));
-            // Onde começa o pedaço de cada peça. Peças que repetem os LEDs uma da outra dividem o mesmo pedaço.
-            let mut places: Vec<(&Part, usize)> = Vec::new();
-            let mut total = 0;
-            for p in parts() {
-                let twin = places.iter().find(|(q, _)| q.mirrors(p) && q.leds == p.leds).map(|(_, at)| *at);
-                places.push((p, if g.across { twin.unwrap_or(total) } else { 0 }));
-                total += if twin.is_none() { count(p) } else { 0 };
-            }
+            let (places, total) = self.places(g);
             for (i, (p, at)) in places.iter().enumerate() {
                 if i == 0 || !g.across {
                     leds.clear();
-                    leds.resize(if g.across { total } else { count(p) }, BLACK);
+                    leds.resize(if g.across { total } else { p.count() }, BLACK);
                     match g.scene.own.and_then(|id| self.own(id)) {
                         Some(own) => own.render(seconds, live, &mut leds),
                         None => g.scene.effect.render(&tune, seconds, live, &mut leds),
@@ -703,7 +802,7 @@ impl Config {
                         leds.iter_mut().for_each(|c| *c = scale(*c, force));
                     }
                 }
-                each(p, &leds[*at..at + count(p)]);
+                each(p, &leds[*at..at + p.count()]);
             }
         }
     }
@@ -912,6 +1011,78 @@ mod tests {
         c.groups.iter_mut().for_each(|g| g.off = true);
         c.groups[0].scene.effect = Effect::Fire;
         assert!(!c.animated());
+    }
+
+    #[test]
+    fn a_saida_de_12_v_entra_e_sai_com_a_cena_dela() {
+        let mut c = Config::default();
+        let before = c.clone();
+        assert_eq!(c.plug_plain(7, true), None);
+        assert_eq!(c, before);
+        let id = c.plug_plain(4, true).unwrap();
+        assert_eq!(c.plug_plain(4, true), None, "a mesma saída não entra duas vezes");
+        let part = c.part(id).unwrap().clone();
+        assert_eq!((part.name.as_str(), part.leds, part.outlets(), part.wired()), ("LED_C2", 1, vec![4], false));
+        assert_eq!(c.bound(&[id]), [id]);
+        c.join(&[id]).unwrap().scene.effect = Effect::Breathing;
+        let mut seen = 0;
+        c.play(1.0, &Live::default(), |p, l| if p.id == id { seen = l.len() });
+        assert_eq!((seen, c.groups.len()), (1, 2));
+        // Duas de uma vez, na mesma saída, só por arquivo mexido à mão.
+        c.parts.push(Part { id: 999, ..part });
+        c.tidy();
+        assert!(c.part(999).is_none());
+        c.plug_plain(4, false);
+        assert_eq!((c.parts.len(), c.groups.len()), (before.parts.len(), 1));
+    }
+
+    #[test]
+    fn a_pintura_tem_um_led_para_cada_lugar() {
+        let mut c = Config::default();
+        c.match_state(&sticks(&[8, 8, 8, 8]));
+        let memory = ids(&c, Kind::Memory);
+        let g = c.join(&memory).unwrap().clone();
+        assert_eq!(c.lamps(&g), (8, Some(8)));
+        assert_eq!(c.lamps(&Group { across: true, ..g }), (32, Some(8)));
+        // As treze peças do conector que repete valem por uma.
+        let all = Group { across: true, parts: c.parts.iter().map(|p| p.id).collect(), ..Group::default() };
+        assert_eq!(c.lamps(&all), (40, Some(8)));
+        c.match_state(&State { graphics: 3, ..sticks(&[8, 8, 8, 8]) });
+        let all = Group { parts: c.parts.iter().map(|p| p.id).collect(), ..all };
+        assert_eq!((c.lamps(&all), c.lamps(&Group { across: false, ..all.clone() })), ((43, None), (8, None)));
+    }
+
+    #[test]
+    fn a_ordem_das_cores_vale_para_as_saidas_da_peca() {
+        let mut c = Config::default();
+        let (fan, order) = (ids(&c, Kind::Fan)[0], Order::seen(1, 0));
+        c.set_order(fan, order);
+        assert_eq!(c.orders.keys().copied().collect::<Vec<_>>(), STRIPS);
+        c.plug(fan, Port::First);
+        c.set_order(fan, None);
+        assert_eq!(c.orders.keys().copied().collect::<Vec<_>>(), [STRIPS[1]]);
+        let path = place("ordem");
+        c.save(&path).unwrap();
+        assert!(std::fs::read_to_string(&path).unwrap().contains(r#""6": "GRB""#));
+        assert_eq!(Config::load(&path), c);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn as_favoritas_entram_na_frente_e_saem_no_segundo_toque() {
+        let mut c = Config::default();
+        (0..20).for_each(|i| c.favor(Rgb(i, 0, 0)));
+        assert_eq!((c.favorites.len(), c.favorites[0]), (FAVORITES, Rgb(19, 0, 0)));
+        c.favor(Rgb(19, 0, 0));
+        assert_eq!(c.favorites[0], Rgb(18, 0, 0));
+    }
+
+    #[test]
+    fn ao_desligar_vale_o_de_fechar_ate_a_pessoa_escolher() {
+        let mut c = Config { dark_on_exit: true, ..Config::default() };
+        assert_eq!((c.ends_dark(false), c.ends_dark(true)), (true, true));
+        c.dark_on_shutdown = Some(false);
+        assert_eq!((c.ends_dark(false), c.ends_dark(true)), (true, false));
     }
 
     #[test]

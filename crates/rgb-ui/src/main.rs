@@ -3,9 +3,11 @@
 #![windows_subsystem = "windows"]
 
 mod catalog;
+mod files;
 mod frame;
 mod notes;
 mod preview;
+mod remote;
 mod search;
 mod single;
 mod stage;
@@ -17,16 +19,17 @@ mod updates;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering as Memory};
 use std::time::{Duration, Instant, SystemTime};
 
-use rgb_core::color::{hsv, scale};
-use rgb_core::config::{FADE, ThemeChoice};
-use rgb_core::state::{FIND_ALL, MSG_FANS, MSG_FIND, MSG_RELOAD};
+use rgb_core::color::{hsv, mix, scale};
+use rgb_core::config::{FADE, FAVORITES, PLAIN, ThemeChoice};
+use rgb_core::memory::{Trouble, VERSION, WITH_FANS};
+use rgb_core::state::{FIND_ALL, MSG_FANS, MSG_FIND, MSG_ORDER, MSG_RELOAD};
 use rgb_core::effect::Traits;
 use rgb_core::release::LOOK_ARG;
 use rgb_core::own::{Beat, Blend, COUNT, LAYERS, Motion, Shape};
-use rgb_core::{Color, Config, Effect, Family, Group, Kind, Layer, Live, Own, Part, Port, Rgb, State, Tune, now};
+use rgb_core::{Album, Color, Config, Effect, Family, Group, Kind, Layer, Live, Order, Own, Part, Port, Rgb, State, Tune, now};
 use rgb_hw::sense::{Graphics, Processor, Sound};
 use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
 use slint::winit_030::WinitWindowAccessor;
@@ -51,6 +54,8 @@ const SETTINGS: i32 = 2;
 const PRESETS: i32 = 3;
 /// Os tempos do carrossel, em segundos, na ordem dos botões.
 const EVERY: [u32; 5] = [30, 60, 300, 900, 3600];
+/// Quanto tempo um aviso fica no pé da janela.
+const NOTICE: Duration = Duration::from_secs(5);
 /// Mexeu na janela e parou por este tempo: o lugar dela fica guardado.
 const SETTLED: Duration = Duration::from_millis(400);
 
@@ -63,6 +68,25 @@ const PALETTES: [(&str, &[Rgb]); 8] = [
     ("Gelo", &[Rgb(60, 130, 255), Rgb(160, 215, 255), Rgb(255, 255, 255)]),
     ("Ameixa", &[Rgb(120, 30, 160), Rgb(220, 60, 150), Rgb(255, 150, 170)]),
     ("RGB", &[Rgb(255, 0, 0), Rgb(0, 255, 0), Rgb(0, 0, 255)]),
+];
+
+/// As cores prontas, na ordem em que aparecem depois das favoritas.
+const READY: [Rgb; FAVORITES] = [
+    Rgb(255, 0, 0),
+    Rgb(255, 80, 16),
+    Rgb(255, 150, 0),
+    Rgb(255, 220, 0),
+    Rgb(150, 255, 0),
+    Rgb(0, 255, 60),
+    Rgb(0, 255, 170),
+    Rgb(0, 230, 255),
+    Rgb(0, 130, 255),
+    Rgb(0, 0, 255),
+    Rgb(110, 0, 255),
+    Rgb(200, 0, 255),
+    Rgb(255, 0, 150),
+    Rgb(255, 170, 110),
+    Rgb(255, 255, 255),
 ];
 
 #[derive(Default)]
@@ -86,6 +110,9 @@ impl Senses {
         }
         if uses(Effect::Graphics) {
             self.live.graphics = self.graphics.heat(step);
+        }
+        if uses(Effect::GraphicsLoad) {
+            self.live.graphics_load = self.graphics.load(step);
         }
     }
 }
@@ -111,6 +138,10 @@ struct App {
     layer: usize,
     hits: Vec<Hit>,
     color: usize,
+    /// A cor com que se pinta LED por LED.
+    brush: Rgb,
+    /// A pergunta da ordem das cores: 0 nenhuma, 1 a primeira cor, 2 a segunda; e o que se viu na primeira.
+    asking: (i32, usize),
     /// O tom do seletor, que não se perde quando a cor vira cinza ou preto.
     hue: f32,
     dirty: bool,
@@ -157,6 +188,7 @@ impl App {
         self.layer = 0;
         self.color = 0;
         self.look_at_color();
+        self.drop_question();
         self.family = self.effect().family();
         self.mine = self.own().is_some();
         self.editing &= self.mine;
@@ -196,6 +228,72 @@ impl App {
 
     fn effect(&self) -> Effect {
         self.group().scene.effect
+    }
+
+    /// O efeito em uso é o de pintar LED por LED.
+    fn painting(&self) -> bool {
+        self.own().is_none() && self.effect() == Effect::Paint
+    }
+
+    /// As cores da pintura, uma por LED, e quantas mostrar em cada linha: um pente por linha, quando são todos iguais.
+    fn canvas(&self) -> (Vec<Rgb>, usize) {
+        let group = self.group();
+        let (total, each) = self.config.lamps(&group);
+        let colors: Vec<Rgb> = group.scene.tune_of(Effect::Paint).colors.into_iter().cycle().take(total).collect();
+        let columns = each.filter(|n| *n <= 24 && total / n <= 4).unwrap_or_else(|| total.div_ceil(total.div_ceil(20)));
+        (colors, columns.max(1))
+    }
+
+    fn repaint(&mut self, change: impl FnOnce(&mut Vec<Rgb>)) {
+        // Primeiro as escolhidas viram um grupo só: é ele que diz quantos LEDs o desenho tem.
+        self.change(|_| ());
+        let (mut colors, _) = self.canvas();
+        change(&mut colors);
+        self.change(|g| g.scene.set_tune(Tune { colors, ..g.scene.tune() }));
+    }
+
+    /// As favoritas e, no lugar que sobra, as prontas.
+    fn shades(&self) -> Vec<Rgb> {
+        let ready = READY.into_iter().filter(|c| !self.config.favorites.contains(c));
+        self.config.favorites.iter().copied().chain(ready).take(FAVORITES).collect()
+    }
+
+    /// Acende só um dos bytes de cor na peça escolhida, para a pessoa dizer que cor viu.
+    fn ask_order(&mut self, step: i32, first: usize) {
+        if let Some(id) = self.chosen.first() {
+            self.asking = (step, first);
+            system::tell_both(MSG_ORDER, *id as usize, step as isize - 1);
+        }
+    }
+
+    fn drop_question(&mut self) {
+        if std::mem::take(&mut self.asking).0 != 0 {
+            system::tell(MSG_ORDER, 0);
+        }
+    }
+
+    fn answer(&mut self, seen: usize) {
+        match self.asking {
+            (1, _) => self.ask_order(2, seen),
+            (2, first) => {
+                let (id, order) = (self.chosen.first().copied(), Order::seen(first, seen));
+                if let (Some(id), Some(_)) = (id, order) {
+                    self.config.set_order(id, order);
+                }
+                self.drop_question();
+            }
+            _ => {}
+        }
+    }
+
+    /// Diz que há ou não uma fita numa saída de 12 V.
+    fn use_outlet(&mut self, outlet: u8, on: bool) {
+        self.drop_question();
+        self.config.plug_plain(outlet, on);
+        // A ficha não fica com uma peça que saiu.
+        if self.piece().is_none() {
+            self.chosen = self.config.parts.first().map(|p| p.id).into_iter().collect();
+        }
     }
 
     /// Quem mexe nas luzes assume o comando: o carrossel para no preset que estava mostrando.
@@ -276,6 +374,7 @@ impl App {
         if self.page == BUILD {
             system::tell(MSG_FIND, 0);
         }
+        self.drop_question();
         self.page = page;
         self.step_back();
         self.stage.rest();
@@ -333,6 +432,9 @@ impl App {
     }
 
     fn picked(&self) -> Rgb {
+        if self.painting() {
+            return self.brush;
+        }
         self.tune().colors.get(self.color).copied().unwrap_or(Rgb(255, 255, 255))
     }
 
@@ -349,6 +451,10 @@ impl App {
     }
 
     fn paint(&mut self, color: Color) {
+        if self.painting() {
+            self.brush = Rgb::from_color(color);
+            return;
+        }
         let at = self.color;
         self.edit(|t| {
             if let Some(c) = t.colors.get_mut(at) {
@@ -378,7 +484,7 @@ impl App {
             self.config.bound(&ids)
         };
         let mirrored = self.config.mirrored;
-        let wanted: [(&str, Vec<u32>); 6] = [
+        let wanted: [(&str, Vec<u32>); 7] = [
             ("Tudo", self.all()),
             // As do radiador podem estar noutro conector, com luz própria.
             (if mirrored { "Gabinete" } else { "Ventoinhas" }, of(&|p| p.kind == Kind::Fan && !(mirrored && p.cooler()))),
@@ -386,6 +492,7 @@ impl App {
             ("Faixa", of(&|p| p.kind == Kind::Strip)),
             ("Memória", of(&|p| p.kind == Kind::Memory)),
             ("Placa de vídeo", of(&|p| p.kind == Kind::Graphics)),
+            ("12 V", of(&|p| p.kind == Kind::Plain)),
         ];
         let mut sets: Vec<(&str, Vec<u32>)> = Vec::new();
         for (name, ids) in wanted {
@@ -487,6 +594,7 @@ impl App {
             Some(Under::Part(id)) => {
                 // Na montagem se mexe numa peça de cada vez, mesmo que ela repita outra.
                 if self.page == BUILD {
+                    self.drop_question();
                     self.chosen = vec![id];
                 } else if wide {
                     return self.toggle(&[id]);
@@ -520,15 +628,20 @@ impl App {
         self.caption = Default::default();
         match piece_for(name) {
             Some(piece) => self.stage.enter(piece),
-            None if at > 0 => self.stage.open_up(),
+            None if at > 0 && self.on_stage() => self.stage.open_up(),
             None => self.step_back(),
         }
+    }
+
+    /// Alguma das escolhidas aparece no computador em 3D. A fita de uma saída de 12 V pode estar em qualquer lugar.
+    fn on_stage(&self) -> bool {
+        self.chosen.iter().filter_map(|id| self.config.part(*id)).any(|p| stage::piece_of(&self.config, p).is_some())
     }
 
     /// As luzes na tela, com as peças que não foram escolhidas quase apagadas.
     fn spotlight(&mut self) -> Vec<(u32, Vec<Color>)> {
         let time = std::mem::replace(&mut self.painted, Instant::now()).elapsed().as_secs_f32().min(0.1);
-        let some = self.page == LIGHTS && !self.everything() && !self.stage.focused();
+        let some = self.page == LIGHTS && !self.everything() && !self.stage.focused() && self.on_stage();
         let mut leds = self.lights();
         self.shown.clone_from(&leds);
         self.faded.retain(|(id, _)| leds.iter().any(|(l, _)| l == id));
@@ -551,7 +664,7 @@ fn kind_of(set: &str) -> i32 {
     match set {
         "Gabinete" | "Ventoinhas" => 1,
         "Watercooler" => 2,
-        "Faixa" => 3,
+        "Faixa" | "12 V" => 3,
         "Memória" => 4,
         "Placa de vídeo" => 5,
         _ => 0,
@@ -568,6 +681,28 @@ fn piece_for(set: &str) -> Option<&'static str> {
     }
 }
 
+/// O que dizer da memória: se está boa, a frase e o botão que resolve.
+fn memory_note(state: &State) -> (bool, String, &'static str) {
+    let old = state.helper < VERSION;
+    let (text, action) = match state.sticks.len() {
+        _ if !state.memory => ("O Windows pede a sua permissão uma vez.".into(), "Ativar"),
+        0 => match state.trouble {
+            Trouble::NoDriver => ("Falta o driver MsIo, que vem com o RGB Fusion.".into(), "Tentar de novo"),
+            Trouble::Blocked => ("O Windows não deixou abrir o driver da memória.".into(), "Tentar de novo"),
+            Trouble::Busy => ("Outro programa está usando a memória. A busca se repete sozinha.".into(), ""),
+            Trouble::NoLight => ("Nenhum pente com um chip de luz conhecido.".into(), ""),
+            Trouble::Unknown => ("Nenhum pente com luz encontrado.".into(), if old { "Atualizar" } else { "" }),
+        },
+        n => (format!("{n} {}", if n == 1 { "pente com luz" } else { "pentes com luz" }), if old { "Atualizar" } else { "" }),
+    };
+    (state.memory && !state.sticks.is_empty(), text, action)
+}
+
+/// "1 preset", "3 presets"
+fn counted(n: usize) -> String {
+    format!("{n} {}", if n == 1 { "preset" } else { "presets" })
+}
+
 /// O que o carrossel está fazendo, em uma linha.
 fn ride_note(config: &Config) -> String {
     match config.riding(now()) {
@@ -579,6 +714,10 @@ fn ride_note(config: &Config) -> String {
         None if !config.presets.iter().any(|p| p.rides) => "Marque nos cartões quem entra na roda.".into(),
         None => "Troca de preset sozinho, com uma passagem suave.".into(),
     }
+}
+
+fn swatch(c: Rgb) -> slint::Color {
+    slint::Color::from_rgb_u8(c.0, c.1, c.2)
 }
 
 fn shown(c: Color) -> slint::Color {
@@ -662,13 +801,21 @@ fn refresh(ui: &AppWindow, app: &mut App) {
         ui.set_layer_beat(place_of(Beat::ALL, layer.beat));
         ui.set_layer_blend(place_of(Blend::ALL, layer.blend));
         ui.set_count(f32::from(layer.count));
+        ui.set_hearing(f32::from(layer.hearing));
     }
-    ui.set_colors(list(tune.colors.iter().map(|c| shown(c.color())).collect()));
+    let painting = app.painting();
+    let (canvas, columns) = if painting { app.canvas() } else { (Vec::new(), 1) };
+    ui.set_canvas(list(canvas.into_iter().map(swatch).collect()));
+    ui.set_canvas_columns(columns as i32);
+    ui.set_brush(swatch(app.brush));
+    ui.set_shades(list(app.shades().into_iter().map(swatch).collect()));
+    ui.set_favored(app.config.favorites.contains(&app.picked()));
+    ui.set_colors(list(if painting { Vec::new() } else { tune.colors.iter().map(|c| shown(c.color())).collect() }));
     ui.set_color_index(app.color as i32);
     ui.set_has_colors(max > 0);
     ui.set_has_palettes(max >= 2);
-    ui.set_can_add(tune.colors.len() < max);
-    ui.set_can_remove(tune.colors.len() > min);
+    ui.set_can_add(tune.colors.len() < max && !painting);
+    ui.set_can_remove(tune.colors.len() > min && !painting);
     ui.set_animated(traits.animated && (own.is_some() || !matches!(effect, Effect::SoundLevel)));
     ui.set_has_direction(traits.direction);
     ui.set_direction(i32::from(tune.reverse));
@@ -694,7 +841,16 @@ fn refresh(ui: &AppWindow, app: &mut App) {
         ui.set_piece_leds(f32::from(part.leds));
         ui.set_piece_first(wired.first() == Some(&part.id));
         ui.set_piece_last(wired.last() == Some(&part.id));
+        let order = part.outlets().first().and_then(|o| app.config.orders.get(o)).copied();
+        ui.set_piece_order(order.map(String::from).unwrap_or_default().into());
+        ui.set_outlet_chosen(if part.kind == Kind::Plain { part.name.as_str() } else { "" }.into());
     }
+    let used = |outlet: u8| app.config.parts.iter().any(|p| p.kind == Kind::Plain && p.first == u16::from(outlet));
+    ui.set_outlet_c1(used(PLAIN[0].0));
+    ui.set_outlet_c2(used(PLAIN[1].0));
+    ui.set_outlet_cpu(used(PLAIN[2].0));
+    ui.set_order_step(app.asking.0);
+    ui.set_order_first(app.asking.1 as i32);
     let rows = &app.presets;
     while rows.row_count() > app.config.presets.len() {
         rows.remove(rows.row_count() - 1);
@@ -738,6 +894,7 @@ fn refresh(ui: &AppWindow, app: &mut App) {
     ui.set_tray(app.config.tray);
     ui.set_rest_with_screen(app.config.rest_with_screen);
     ui.set_on_exit(i32::from(app.config.dark_on_exit));
+    ui.set_on_shutdown(i32::from(app.config.ends_dark(true)));
     ui.set_opening(i32::from(app.config.centered));
     ui.set_look(app.config.theme as i32);
     follow_theme(ui, app);
@@ -765,7 +922,7 @@ fn follow_theme(ui: &AppWindow, app: &App) {
 fn look_around(ui: &AppWindow, app: &mut App) {
     let mut state = State::load();
     follow_theme(ui, app);
-    ui.set_outdated(state.outdated);
+    ui.set_outdated(state.memory && state.helper < WITH_FANS);
     // O giro muda o tempo todo, e só interessa a esta linha da tela.
     let fan = state.fan.take();
     ui.set_fan_known(fan.is_some());
@@ -774,7 +931,10 @@ fn look_around(ui: &AppWindow, app: &mut App) {
     ui.set_connected(state.connected);
     ui.set_chip(state.chip.as_str().into());
     ui.set_memory(state.memory);
-    ui.set_sticks(state.sticks.len() as i32);
+    let (good, note, action) = memory_note(&state);
+    ui.set_memory_good(good);
+    ui.set_memory_note(note.into());
+    ui.set_memory_action(action.into());
     ui.set_card_zones(i32::from(state.graphics));
     ui.set_engine_running(system::running());
     ui.set_carousel_note(ride_note(&app.config).into());
@@ -995,6 +1155,9 @@ fn follow_window(ui: &AppWindow, app: &Rc<RefCell<App>>) {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    if let Some(code) = remote::run() {
+        std::process::exit(code);
+    }
     // Sem janela: a conferência da versão recém-instalada, o "Depois" da notificação e a procura que o motor pede.
     if std::env::args().any(|a| a == update::CHECK_ARG) || single::later() {
         return Ok(());
@@ -1035,6 +1198,8 @@ fn main() -> Result<(), slint::PlatformError> {
         layer: 0,
         hits: Vec::new(),
         color: 0,
+        brush: Rgb(255, 80, 16),
+        asking: (0, 0),
         hue: 0.0,
         dirty: false,
         moved: false,
@@ -1183,6 +1348,7 @@ fn main() -> Result<(), slint::PlatformError> {
     wire!(true, on_beat_picked, |app, at: i32| app.edit_layer(|l| l.beat = Beat::ALL[at as usize].0));
     wire!(true, on_blend_picked, |app, at: i32| app.edit_layer(|l| l.blend = Blend::ALL[at as usize].0));
     wire!(true, on_count_changed, |app, v: f32| app.edit_layer(|l| l.count = (v.round() as u8).clamp(*COUNT.start(), *COUNT.end())));
+    wire!(true, on_hearing_changed, |app, v: f32| app.edit_layer(|l| l.hearing = v.round() as u8));
     wire!(true, on_boost_changed, |app, v: f32| app.config.boost = v.round().clamp(0.0, 100.0) as u8);
     wire!(true, on_night_changed, |app, on: bool| app.config.night.on = on);
     wire!(true, on_night_level_changed, |app, v: f32| app.config.night.level = v.round() as u8);
@@ -1222,9 +1388,45 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_search_changed(move |text| act(false, &|app: &mut App| app.hits = search::search(&app.config, &text)));
     }
     wire!(true, on_palette_picked, |app, at: i32| {
+        let colors = PALETTES[at as usize].1;
+        if app.painting() {
+            // Na pintura, a paleta vira um degradê do primeiro ao último LED.
+            return app.repaint(|leds| {
+                let last = leds.len().max(2) - 1;
+                for (i, led) in leds.iter_mut().enumerate() {
+                    let at = i as f32 / last as f32 * (colors.len() - 1) as f32;
+                    let from = (at as usize).min(colors.len() - 2);
+                    // Na soma da luz, e não dos números: assim o meio entre duas cores não escurece.
+                    let light = |c: Rgb| c.color().map(|v| v.powf(2.2));
+                    let blend = mix(light(colors[from]), light(colors[from + 1]), at - from as f32);
+                    *led = Rgb::from_color(blend.map(|v| v.powf(1.0 / 2.2)));
+                }
+            });
+        }
         let max = if app.own().is_some() { 6 } else { app.effect().traits().colors.1 };
         app.edit(|t| t.colors = PALETTES[at as usize].1.iter().copied().take(max).collect());
         app.pick(0)
+    });
+    wire!(true, on_shade_picked, |app, at: i32| {
+        if let Some(color) = app.shades().get(at as usize) {
+            app.paint(color.color());
+            app.look_at_color();
+        }
+    });
+    wire!(true, on_favor_toggled, |app| app.config.favor(app.picked()));
+    wire!(true, on_led_painted, |app, at: i32| {
+        let brush = app.brush;
+        app.repaint(|leds| if let Some(led) = leds.get_mut(at as usize) { *led = brush })
+    });
+    wire!(true, on_canvas_filled, |app| {
+        let brush = app.brush;
+        app.repaint(|leds| leds.fill(brush))
+    });
+    wire!(false, on_led_taken, |app, at: i32| {
+        if let Some(color) = app.canvas().0.get(at as usize) {
+            app.brush = *color;
+            app.look_at_color();
+        }
     });
     wire!(false, on_color_picked, |app, at: i32| app.pick(at as usize));
     wire!(true, on_color_added, |app| {
@@ -1302,6 +1504,17 @@ fn main() -> Result<(), slint::PlatformError> {
         system::tell(MSG_FIND, app.chosen[0] as usize);
         app.remind = Instant::now() + Duration::from_millis(4200)
     });
+    wire!(false, on_order_asked, |app| app.ask_order(1, 0));
+    wire!(true, on_order_seen, |app, color: i32| app.answer(color as usize));
+    wire!(false, on_order_dropped, |app| app.drop_question());
+    wire!(true, on_order_automatic, |app| app.config.set_order(app.chosen[0], None));
+    wire!(true, on_outlet_toggled, |app, outlet: i32, on: bool| app.use_outlet(outlet as u8, on));
+    wire!(false, on_outlet_picked, |app, outlet: i32| {
+        app.drop_question();
+        if let Some(part) = app.config.parts.iter().find(|p| p.kind == Kind::Plain && i32::from(p.first) == outlet) {
+            app.chosen = vec![part.id];
+        }
+    });
     wire!(false, on_look_changed, |app, at: i32| {
         app.config.theme = [ThemeChoice::System, ThemeChoice::Light, ThemeChoice::Dark][at as usize];
         app.moved = true
@@ -1309,6 +1522,7 @@ fn main() -> Result<(), slint::PlatformError> {
     wire!(true, on_tray_changed, |app, on: bool| app.config.tray = on);
     wire!(true, on_rest_changed, |app, on: bool| app.config.rest_with_screen = on);
     wire!(true, on_on_exit_changed, |app, at: i32| app.config.dark_on_exit = at == 1);
+    wire!(true, on_on_shutdown_changed, |app, at: i32| app.config.dark_on_shutdown = Some(at == 1));
     wire!(true, on_opening_changed, |app, at: i32| app.config.centered = at == 1);
 
     wire!(true, on_preset_worn, |app, at: i32| app.wear(at as usize));
@@ -1328,6 +1542,57 @@ fn main() -> Result<(), slint::PlatformError> {
             app.riding = None
         }
     });
+    {
+        let (weak, app) = (ui.as_weak(), app.clone());
+        ui.on_preset_shared(move |at| {
+            let app = app.borrow();
+            if let (Some(ui), Some(p)) = (weak.upgrade(), app.config.presets.get(at as usize)) {
+                files::send(&ui, Album::of(&app.config, &[at as usize]), p.name.clone(), format!("{} foi salvo num arquivo.", p.name));
+            }
+        });
+    }
+    {
+        let (weak, app) = (ui.as_weak(), app.clone());
+        ui.on_presets_shared(move || {
+            let app = app.borrow();
+            let n = app.config.presets.len();
+            if let Some(ui) = weak.upgrade() {
+                let all: Vec<usize> = (0..n).collect();
+                files::send(&ui, Album::of(&app.config, &all), "Meus presets".into(), format!("{} num arquivo.", if n == 1 { "1 preset salvo".into() } else { format!("{n} presets salvos") }));
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_presets_wanted(move || if let Some(ui) = weak.upgrade() { files::bring(&ui) });
+    }
+    {
+        let (act, weak) = (act.clone(), ui.as_weak());
+        ui.on_presets_arrived(move || {
+            let (Some(album), Some(ui)) = (files::arrived(), weak.upgrade()) else { return };
+            let came = std::cell::Cell::new(0);
+            act(true, &|app: &mut App| {
+                came.set(app.config.adopt(album.clone()));
+                if app.config.carousel.on {
+                    app.config.ride(true, now());
+                    app.riding = None;
+                }
+            });
+            let n = came.get();
+            let text = if n == 0 { "Não cabe mais nenhum preset.".into() } else { format!("{} {}.", counted(n), if n == 1 { "importado" } else { "importados" }) };
+            ui.invoke_noticed(text.into(), n == 0);
+        });
+    }
+    {
+        let (weak, timer) = (ui.as_weak(), Timer::default());
+        ui.on_noticed(move |text, bad| {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_notice(text);
+            ui.set_notice_bad(bad);
+            let weak = weak.clone();
+            timer.start(TimerMode::SingleShot, NOTICE, move || if let Some(ui) = weak.upgrade() { ui.set_notice(Default::default()) });
+        });
+    }
     wire!(true, on_carousel_changed, |app, on: bool| {
         app.config.on |= on;
         app.config.ride(on, now());
@@ -1426,7 +1691,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let weak = ui.as_weak();
         let busy = Arc::new(AtomicBool::new(false));
         ui.on_memory_wanted(move || {
-            if busy.swap(true, Ordering::Relaxed) {
+            if busy.swap(true, Memory::Relaxed) {
                 return;
             }
             let (weak, busy) = (weak.clone(), busy.clone());
@@ -1435,12 +1700,12 @@ fn main() -> Result<(), slint::PlatformError> {
                 if system::install_memory() {
                     // O motor abre o ajudante e avisa pelo estado; até lá o botão espera.
                     let began = Instant::now();
-                    let ready = |s: State| s.memory && !s.outdated;
+                    let ready = |s: State| s.memory && s.helper >= VERSION;
                     while !ready(State::load()) && began.elapsed() < Duration::from_secs(8) {
                         std::thread::sleep(Duration::from_millis(200));
                     }
                 }
-                busy.store(false, Ordering::Relaxed);
+                busy.store(false, Memory::Relaxed);
                 let _ = weak.upgrade_in_event_loop(|ui| ui.set_memory_busy(false));
             });
         });
@@ -1494,6 +1759,19 @@ fn main() -> Result<(), slint::PlatformError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_memoria_diz_o_que_falta_e_o_que_fazer() {
+        let state = |sticks: &[u8], helper, trouble| State { memory: helper > 0, helper, sticks: sticks.to_vec(), trouble, ..State::default() };
+        let (good, text, action) = memory_note(&state(&[8, 8, 8, 8], VERSION, Trouble::Unknown));
+        assert_eq!((good, text.as_str(), action), (true, "4 pentes com luz", ""));
+        assert_eq!(memory_note(&state(&[8], 2, Trouble::Unknown)), (true, "1 pente com luz".into(), "Atualizar"));
+        assert_eq!(memory_note(&State::default()).2, "Ativar");
+        for (trouble, action) in [(Trouble::NoDriver, "Tentar de novo"), (Trouble::Blocked, "Tentar de novo"), (Trouble::Busy, ""), (Trouble::NoLight, ""), (Trouble::Unknown, "")] {
+            let (good, _, shown) = memory_note(&state(&[], VERSION, trouble));
+            assert_eq!((good, shown), (false, action), "{trouble:?}");
+        }
+    }
 
     #[test]
     fn todo_botao_de_pecas_leva_a_um_componente_que_existe() {

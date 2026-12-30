@@ -10,6 +10,22 @@ pub struct Note {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "0.9.1",
+        date: "30 de dezembro de 2026",
+        title: "Presets em arquivo, pintura e mais conectores",
+        items: &[
+            "Presets em arquivo: salve um ou todos e importe em outro computador. Os efeitos que você montou vão junto.",
+            "Pintar, um efeito novo: escolha a cor e pinte LED por LED, arrastando, nas memórias, nas ventoinhas e na placa de vídeo.",
+            "Cores favoritas: a estrela guarda a cor de agora, e ela fica à mão em todos os efeitos, ao lado das cores prontas.",
+            "As luzes se apagam quando o PC vai dormir e voltam com ele. O que fica ao desligar o PC agora se escolhe à parte.",
+            "Memória mais firme: se o controle das luzes dela cair, o Kage RGB o chama de volta sozinho. Quando algo falta, a Montagem diz o que é.",
+            "Conectores de 12 V: as fitas em LED_C1 e LED_C2 e o cooler em LED_CPU entram nos efeitos, cada um com uma cor por vez.",
+            "Ordem das cores: se uma fita mostra as cores trocadas, duas perguntas na Montagem acertam.",
+            "Teclas e atalhos: o G HUB, o Stream Deck ou um atalho do Windows trocam o preset e ligam ou desligam as luzes.",
+            "Um efeito que segue o uso da placa de vídeo, a duração no Piscar e a sensibilidade ao som no editor de efeitos.",
+        ],
+    },
+    Note {
         version: "0.9.0",
         date: "30 de dezembro de 2026",
         title: "Atualização pelo app e Ajustes novos",

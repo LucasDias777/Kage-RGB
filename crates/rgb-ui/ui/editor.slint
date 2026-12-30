@@ -2,7 +2,7 @@
 // dela ficam nos ajustes de sempre.
 
 import { Theme } from "theme.slint";
-import { Icon, TextBox, SecondaryButton } from "controls.slint";
+import { Icon, TextBox, SecondaryButton, Tuning } from "controls.slint";
 
 export struct LayerItem {
     title: string,
@@ -87,6 +87,9 @@ export component Editor inherits VerticalLayout {
     callback motion-picked(int);
     callback beat-picked(int);
     callback blend-picked(int);
+    // Do ritmo que segue o som.
+    in property <float> hearing;
+    callback hearing-changed(float);
     spacing: 12px;
     HorizontalLayout {
         spacing: 4px;
@@ -126,6 +129,7 @@ export component Editor inherits VerticalLayout {
             Options { label: "Forma"; options: root.shapes; selected: root.shape; picked(i) => { root.shape-picked(i); } }
             Options { label: "Movimento"; options: root.motions; selected: root.motion; picked(i) => { root.motion-picked(i); } }
             Options { label: "Ritmo"; options: root.beats; selected: root.beat; picked(i) => { root.beat-picked(i); } }
+            if root.beat == 5: Tuning { label: "Sensibilidade ao som"; value: root.hearing; moved(v) => { root.hearing-changed(v); } }
             if root.layer > 0: Options { label: "Sobre a camada de baixo"; options: root.blends; selected: root.blend; picked(i) => { root.blend-picked(i); } }
         }
     }

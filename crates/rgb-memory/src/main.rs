@@ -6,17 +6,18 @@
 #![windows_subsystem = "windows"]
 
 mod cool;
+mod driver;
 mod setup;
 
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use std::{mem, process, ptr};
 
 use cool::Cool;
-use rgb_core::memory::{FANS, FANS_ASK, PAINTED, PIPE, fans_answer, hello};
+use rgb_core::memory::{AGAIN, FANS, FANS_ASK, PAINTED, PIPE, Trouble, fans_answer, hello};
 use rgb_hw::ene::{self, Stick};
-use rgb_hw::smbus::SmBus;
-use windows_sys::Win32::Foundation::{ERROR_PIPE_CONNECTED, GetLastError, HANDLE, INVALID_HANDLE_VALUE};
+use rgb_hw::smbus::{Fault, SmBus};
+use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
 use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX, ReadFile, WriteFile};
@@ -28,8 +29,8 @@ use windows_sys::Win32::System::Pipes::{
 const WHO: &str = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)S:(ML;;NW;;;ME)";
 /// Sem motor por este tempo, o ajudante se fecha.
 const ALONE: u32 = 15;
-/// De quantos em quantos quadros a pintura vai inteira, para consertar um LED que tenha perdido a cor.
-const WHOLE: u32 = 150;
+/// De quanto em quanto tempo a pintura vai inteira, para consertar um LED que tenha perdido a cor.
+const WHOLE: Duration = Duration::from_secs(6);
 
 /// Segundos sem ninguém conectado.
 static WAITING: AtomicU32 = AtomicU32::new(0);
@@ -98,17 +99,33 @@ fn say(pipe: HANDLE, bytes: &[u8]) -> bool {
     unsafe { WriteFile(pipe, bytes.as_ptr(), bytes.len() as u32, &mut sent, ptr::null_mut()) != 0 }
 }
 
+/// Os pentes com luz, prontos para obedecer às cores daqui, ou por que não há nenhum.
+fn find() -> Result<(SmBus, Vec<Stick>), Trouble> {
+    let why = |fault| match fault {
+        Fault::Driver(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND) => Trouble::NoDriver,
+        Fault::Driver(_) => Trouble::Blocked,
+        _ => Trouble::Busy,
+    };
+    let bus = SmBus::open().map_err(why)?;
+    let sticks: Vec<Stick> = ene::sticks(&bus).map_err(why)?.into_iter().filter(|s| s.leds > 0).collect();
+    if sticks.is_empty() {
+        return Err(Trouble::NoLight);
+    }
+    sticks.iter().try_for_each(|s| s.take(&bus, true)).map_err(why)?;
+    Ok((bus, sticks))
+}
+
 /// Atende um motor até ele sair ou mandar algo fora do combinado.
 fn attend(pipe: HANDLE, cool: &Cool) {
-    let bus = SmBus::open().ok();
-    let sticks: Vec<Stick> = bus.as_ref().and_then(|b| ene::sticks(b).ok()).unwrap_or_default().into_iter().filter(|s| s.leds > 0).collect();
-    let ready = bus.as_ref().is_some_and(|b| sticks.iter().all(|s| s.take(b, true).is_ok()));
-    let counts: Vec<usize> = if ready { sticks.iter().map(|s| s.leds).collect() } else { Vec::new() };
-    if !say(pipe, &hello(&counts)) {
+    let introduce = |found: &Result<(SmBus, Vec<Stick>), Trouble>| match found {
+        Ok((_, sticks)) => hello(&sticks.iter().map(|s| s.leds).collect::<Vec<_>>(), Trouble::Unknown),
+        Err(trouble) => hello(&[], *trouble),
+    };
+    let mut found = find();
+    if !say(pipe, &introduce(&found)) {
         return;
     }
-    let total: usize = counts.iter().sum();
-    let (mut before, mut frames) = (None::<Vec<[u8; 3]>>, 0u32);
+    let (mut before, mut whole) = (None::<Vec<[u8; 3]>>, Instant::now());
     let mut bytes = [0u8; 512];
     loop {
         let mut got = 0;
@@ -122,11 +139,27 @@ fn attend(pipe: HANDLE, cool: &Cool) {
             }
             continue;
         }
-        let Some(bus) = bus.as_ref().filter(|_| total > 0 && got as usize == total * 3) else { return };
-        let colors: Vec<[u8; 3]> = bytes[..total * 3].chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
-        frames += 1;
-        if frames % WHOLE == 0 {
+        if bytes[..got as usize] == AGAIN {
+            // O canal de antes é solto primeiro: aberto duas vezes, ele esperaria por si mesmo.
+            drop(std::mem::replace(&mut found, Err(Trouble::Unknown)));
+            found = find();
             before = None;
+            if !say(pipe, &introduce(&found)) {
+                return;
+            }
+            continue;
+        }
+        let Ok((bus, sticks)) = &found else { return };
+        let total: usize = sticks.iter().map(|s| s.leds).sum();
+        if got as usize != total * 3 {
+            return;
+        }
+        let colors: Vec<[u8; 3]> = bytes[..total * 3].chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+        if whole.elapsed() > WHOLE {
+            whole = Instant::now();
+            before = None;
+            // Se não der agora, o quadro abaixo também falha, e o motor fica sabendo por ele.
+            let _ = sticks.iter().try_for_each(|s| s.keep(bus));
         }
         let mut at = 0;
         let mut now = colors.clone();

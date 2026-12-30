@@ -15,6 +15,8 @@ const FRAME: Duration = Duration::from_millis(80);
 struct Inbox {
     /// Só o quadro mais novo interessa.
     frame: Option<Vec<[u8; 3]>>,
+    /// Um quadro está indo para a placa agora.
+    busy: bool,
     open: bool,
     quit: bool,
 }
@@ -49,6 +51,13 @@ impl Graphics {
         self.change(|i| i.open = true);
     }
 
+    /// Espera o quadro que está na fila chegar à placa, até este limite.
+    pub fn flush(&self, limit: Instant) {
+        while Instant::now() < limit && { let i = lock(&self.shared); i.busy || i.frame.is_some() } {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     /// Espera o último quadro sair.
     pub fn quit(&mut self) {
         self.change(|i| i.quit = true);
@@ -66,6 +75,7 @@ fn run(shared: &(Mutex<Inbox>, Condvar), orders: &Sender<Order>) {
             inbox = shared.1.wait(inbox).unwrap_or_else(|e| e.into_inner());
         }
         let (open, quit, frame) = (std::mem::take(&mut inbox.open), inbox.quit, inbox.frame.take());
+        inbox.busy = frame.is_some();
         drop(inbox);
         if open && !quit {
             // Logo depois de ligar, o canal pode estar ocupado: insiste algumas vezes antes de desistir.
@@ -78,6 +88,7 @@ fn run(shared: &(Mutex<Inbox>, Condvar), orders: &Sender<Order>) {
         if let (Some(card), Some(frame)) = (&mut card, frame) {
             let began = Instant::now();
             let painted = card.paint(&frame);
+            lock(shared).busy = false;
             if !quit {
                 std::thread::sleep(FRAME.saturating_sub(began.elapsed()));
             }
@@ -86,6 +97,7 @@ fn run(shared: &(Mutex<Inbox>, Condvar), orders: &Sender<Order>) {
                 lock(shared).frame.get_or_insert(frame);
             }
         }
+        lock(shared).busy = false;
         if quit {
             return;
         }
