@@ -1,0 +1,220 @@
+import { Theme } from "theme.slint";
+import { Icon } from "controls.slint";
+
+component ViewButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> lit;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checked: root.lit;
+    accessible-action-default => { root.clicked(); }
+    height: 32px;
+    width: text.preferred-width + 46px;
+    border-radius: 6px;
+    background: touch.has-hover ? #38383bf0 : #232325e0;
+    border-width: 1px;
+    border-color: root.lit ? #ff6c33 : #505054;
+    Icon { x: 12px; width: 16px; height: 16px; source: root.icon; colorize: root.lit ? #ff6c33 : #c8c8cc; }
+    text := Text { x: 34px; text: root.label; color: #f0f0f2; font-size: 13px; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export struct SpecItem {
+    label: string,
+    value: string,
+}
+
+component Turner inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    background: touch.has-hover ? #38383b : transparent;
+    Icon { width: 18px; height: 18px; source: root.icon; colorize: #c8c8cc; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// O computador em 3D: o quadro vem pronto do programa; aqui ficam o mouse, os nomes e os botões da vista.
+export component Stage inherits Rectangle {
+    in property <image> picture;
+    // A peça sob o mouse, e o componente em foco com a ficha dele.
+    in property <string> hovered;
+    in property <string> kind;
+    in property <string> title;
+    in property <string> note;
+    in property <string> place;
+    in property <[SpecItem]> specs;
+    callback turned(int);
+    // Recolhida, a ficha fica só com o nome e as setas.
+    in property <bool> folded;
+    callback fold(bool);
+    in property <bool> away;
+    in property <bool> open;
+    in property <bool> focused;
+    // Com Ctrl se escolhem várias.
+    in property <bool> many: true;
+    callback resized(length, length);
+    callback dragged(length, length);
+    callback zoomed(length);
+    callback pointed(length, length);
+    callback left();
+    callback clicked(length, length, bool);
+    callback home();
+    callback door();
+    init => { root.resized(root.width, root.height); }
+    changed width => { root.resized(root.width, root.height); }
+    changed height => { root.resized(root.width, root.height); }
+    clip: true;
+
+    keys := FocusScope {
+        width: 0;
+        height: 0;
+        key-pressed(e) => {
+            if e.text == Key.Escape && root.away {
+                root.home();
+                return accept;
+            }
+            if root.title != "" && (e.text == Key.LeftArrow || e.text == Key.RightArrow) {
+                root.turned(e.text == Key.LeftArrow ? -1 : 1);
+                return accept;
+            }
+            reject
+        }
+    }
+    Image {
+        width: 100%;
+        height: 100%;
+        source: root.picture;
+        image-fit: fill;
+    }
+    touch := TouchArea {
+        property <bool> down;
+        property <bool> carried;
+        property <length> x0;
+        property <length> y0;
+        mouse-cursor: self.carried ? MouseCursor.grabbing : root.hovered != "" ? MouseCursor.pointer : MouseCursor.grab;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                self.down = true;
+                self.carried = false;
+                self.x0 = self.mouse-x;
+                self.y0 = self.mouse-y;
+                keys.focus();
+            } else if e.kind == PointerEventKind.move {
+                if self.down {
+                    // Uma tremida da mão no clique não gira nada.
+                    if self.carried || abs(self.mouse-x - self.x0) > 4px || abs(self.mouse-y - self.y0) > 4px {
+                        self.carried = true;
+                        root.dragged(self.mouse-x - self.x0, self.mouse-y - self.y0);
+                        self.x0 = self.mouse-x;
+                        self.y0 = self.mouse-y;
+                    }
+                } else {
+                    root.pointed(self.mouse-x, self.mouse-y);
+                }
+            } else if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                if self.down && !self.carried {
+                    root.clicked(self.mouse-x, self.mouse-y, root.many && (e.modifiers.control || e.modifiers.shift));
+                }
+                self.down = false;
+                self.carried = false;
+                root.pointed(self.mouse-x, self.mouse-y);
+            } else if e.kind == PointerEventKind.cancel {
+                self.down = false;
+                self.carried = false;
+            }
+        }
+        changed has-hover => { if !self.has-hover && !self.down { root.left(); } }
+        scroll-event(e) => {
+            root.zoomed(e.delta-y);
+            accept
+        }
+    }
+    // A ficha do componente que está sozinho na tela.
+    if root.title != "" && root.folded: Rectangle {
+        x: 12px;
+        y: 12px;
+        width: self.preferred-width;
+        height: 40px;
+        border-radius: 8px;
+        background: #232325e8;
+        border-width: 1px;
+        border-color: #3a3a3e;
+        TouchArea { }
+        HorizontalLayout {
+            padding: 5px;
+            spacing: 2px;
+            Turner { icon: @image-url("icons/chevron-left.svg"); label: "Componente anterior"; clicked => { root.turned(-1); } }
+            Text { text: root.title; color: #f0f0f2; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+            Turner { icon: @image-url("icons/chevron-right.svg"); label: "Próximo componente"; clicked => { root.turned(1); } }
+            Turner { icon: @image-url("icons/chevron-down.svg"); label: "Mostrar a ficha"; clicked => { root.fold(false); } }
+        }
+    }
+    if root.title != "" && !root.folded: Rectangle {
+        x: 12px;
+        y: 12px;
+        width: 278px;
+        height: min(sheet.preferred-height, parent.height - 24px);
+        border-radius: 8px;
+        background: #232325e8;
+        border-width: 1px;
+        border-color: #3a3a3e;
+        clip: true;
+        TouchArea { }
+        sheet := VerticalLayout {
+            padding: 16px;
+            padding-bottom: 8px;
+            spacing: 3px;
+            alignment: start;
+            Text { width: parent.width - 60px; text: root.kind; color: #ff8a5c; font-size: 12px; overflow: elide; }
+            Text { text: root.title; color: #f0f0f2; font-size: 18px; font-weight: 600; wrap: word-wrap; }
+            Rectangle { height: 7px; }
+            for row in root.specs: HorizontalLayout {
+                spacing: 10px;
+                padding-top: 2px;
+                padding-bottom: 2px;
+                Text { width: 78px; text: row.label; color: #96969c; font-size: 13px; overflow: elide; vertical-alignment: top; }
+                Text { text: row.value; color: #e4e4e8; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+            if root.note != "": Text { text: root.note; color: #96969c; font-size: 12px; wrap: word-wrap; }
+            HorizontalLayout {
+                padding-top: 6px;
+                Turner { icon: @image-url("icons/chevron-left.svg"); label: "Componente anterior"; clicked => { root.turned(-1); } }
+                Text { text: root.place; color: #96969c; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 1; }
+                Turner { icon: @image-url("icons/chevron-right.svg"); label: "Próximo componente"; clicked => { root.turned(1); } }
+            }
+        }
+        Turner { x: parent.width - self.width - 8px; y: 8px; icon: @image-url("icons/chevron-up.svg"); label: "Recolher a ficha"; clicked => { root.fold(true); } }
+    }
+    HorizontalLayout {
+        x: parent.width - self.width - 12px;
+        y: 12px;
+        width: self.preferred-width;
+        spacing: 8px;
+        if root.away: ViewButton { icon: @image-url("icons/arrow-left.svg"); label: "Gabinete inteiro"; clicked => { root.home(); } }
+        if !root.focused: ViewButton { icon: @image-url("icons/door-open.svg"); label: root.open ? "Fechar a porta" : "Abrir a porta"; lit: root.open; clicked => { root.door(); } }
+    }
+    // O nome da peça, ao lado do mouse.
+    if root.hovered != "" && touch.has-hover && !touch.carried: Rectangle {
+        x: max(4px, min(parent.width - self.width - 4px, touch.mouse-x + 16px));
+        y: max(4px, min(parent.height - self.height - 4px, touch.mouse-y + 20px));
+        width: label.preferred-width + 20px;
+        height: 26px;
+        border-radius: 4px;
+        background: #0d0d0eee;
+        border-width: 1px;
+        border-color: #505054;
+        label := Text {
+            text: root.hovered;
+            color: #f0f0f2;
+            font-size: 13px;
+        }
+    }
+}

@@ -1,0 +1,132 @@
+// O editor de efeitos: as camadas de cima para baixo e, embaixo, como a escolhida se comporta. As cores, a velocidade e o tamanho
+// dela ficam nos ajustes de sempre.
+
+import { Theme } from "theme.slint";
+import { Icon, TextBox, SecondaryButton } from "controls.slint";
+
+export struct LayerItem {
+    title: string,
+    strip: image,
+}
+
+component Pill inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checked: root.active;
+    accessible-action-default => { root.clicked(); }
+    height: 30px;
+    border-radius: 4px;
+    background: root.active ? Theme.accent-soft : touch.has-hover ? Theme.control-hover : Theme.control;
+    border-width: 1px;
+    border-color: root.active ? Theme.accent-text : Theme.control-stroke;
+    Text { text: root.text; color: root.active ? Theme.text : Theme.secondary; font-size: 13px; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Options inherits VerticalLayout {
+    in property <string> label;
+    in property <[string]> options;
+    in property <int> selected;
+    in property <int> columns: 3;
+    callback picked(int);
+    spacing: 6px;
+    Text { text: root.label; color: Theme.secondary; font-size: 12px; }
+    grid := Rectangle {
+        property <length> cell: (self.width - (root.columns - 1) * 6px) / root.columns;
+        height: Math.ceil(root.options.length / root.columns) * 36px - 6px;
+        for option[i] in root.options: Pill {
+            x: Math.mod(i, root.columns) * (grid.cell + 6px);
+            y: Math.floor(i / root.columns) * 36px;
+            width: grid.cell;
+            text: option;
+            active: i == root.selected;
+            clicked => { root.picked(i); }
+        }
+    }
+}
+
+component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> tip;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.tip;
+    accessible-action-default => { root.clicked(); }
+    width: 32px;
+    height: 32px;
+    border-radius: 4px;
+    background: touch.has-hover ? Theme.control-hover : transparent;
+    Icon { source: root.icon; colorize: touch.has-hover ? Theme.text : Theme.secondary; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component Editor inherits VerticalLayout {
+    in property <string> name;
+    in property <[LayerItem]> layers;
+    in property <int> layer;
+    in property <bool> can-add;
+    in property <[string]> shapes;
+    in property <[string]> motions;
+    in property <[string]> beats;
+    in property <[string]> blends;
+    in property <int> shape;
+    in property <int> motion;
+    in property <int> beat;
+    in property <int> blend;
+    callback closed();
+    callback named(string);
+    callback removed();
+    callback copied();
+    callback layer-picked(int);
+    callback layer-added();
+    callback layer-removed();
+    callback shape-picked(int);
+    callback motion-picked(int);
+    callback beat-picked(int);
+    callback blend-picked(int);
+    spacing: 12px;
+    HorizontalLayout {
+        spacing: 4px;
+        height: 32px;
+        IconButton { icon: @image-url("icons/arrow-left.svg"); tip: "Voltar para a lista"; clicked => { root.closed(); } }
+        TextBox { horizontal-stretch: 1; placeholder: "Nome do efeito"; text: root.name; edited(t) => { root.named(t); } }
+        IconButton { icon: @image-url("icons/plus.svg"); tip: "Criar uma cópia"; clicked => { root.copied(); } }
+        IconButton { icon: @image-url("icons/trash.svg"); tip: "Excluir o efeito"; clicked => { root.removed(); } }
+    }
+    view := Flickable {
+        vertical-stretch: 1;
+        content-width: self.width;
+        content-height: sheet.preferred-height;
+        sheet := VerticalLayout {
+            width: parent.width;
+            spacing: 14px;
+            alignment: start;
+            VerticalLayout {
+                spacing: 6px;
+                Text { text: "Camadas"; color: Theme.secondary; font-size: 12px; }
+                for item[i] in root.layers: Rectangle {
+                    height: 38px;
+                    border-radius: 6px;
+                    background: i == root.layer || line.has-hover ? Theme.card-hover : Theme.card;
+                    border-width: i == root.layer ? 2px : 1px;
+                    border-color: i == root.layer ? Theme.accent-text : Theme.stroke;
+                    accessible-role: button;
+                    accessible-label: item.title;
+                    accessible-action-default => { root.layer-picked(i); }
+                    line := TouchArea { mouse-cursor: pointer; clicked => { root.layer-picked(i); } }
+                    Image { x: 9px; width: 30px; height: 20px; source: item.strip; image-fit: fill; }
+                    Text { x: 50px; width: parent.width - 92px; text: item.title; color: i == root.layer ? Theme.text : Theme.secondary; font-size: 13px; overflow: elide; }
+                    if root.layers.length > 1 && i == root.layer: IconButton { x: parent.width - 36px; icon: @image-url("icons/x.svg"); tip: "Tirar a camada"; clicked => { root.layer-removed(); } }
+                }
+                if root.can-add: SecondaryButton { text: "Adicionar camada"; icon: @image-url("icons/plus.svg"); clicked => { root.layer-added(); } }
+            }
+            Options { label: "Forma"; options: root.shapes; selected: root.shape; picked(i) => { root.shape-picked(i); } }
+            Options { label: "Movimento"; options: root.motions; selected: root.motion; picked(i) => { root.motion-picked(i); } }
+            Options { label: "Ritmo"; options: root.beats; selected: root.beat; picked(i) => { root.beat-picked(i); } }
+            if root.layer > 0: Options { label: "Sobre a camada de baixo"; options: root.blends; selected: root.blend; picked(i) => { root.blend-picked(i); } }
+        }
+    }
+}

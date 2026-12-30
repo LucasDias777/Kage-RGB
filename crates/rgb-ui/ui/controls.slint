@@ -1,0 +1,549 @@
+// Peças da janela, as mesmas do Kage (kage-ui/ui/controls.slint). Ícones: Lucide (ui/icons).
+
+import { Theme, Pointer } from "theme.slint";
+
+// Ícone SVG pintado com a cor do tema; o SVG é redesenhado no tamanho exato, sem borrar.
+export component Icon inherits Image {
+    width: 16px;
+    height: 16px;
+    colorize: Theme.text;
+    image-fit: contain;
+    accessible-role: none;
+}
+
+// Interruptor no estilo WinUI: "Ativado" / "Desativado" à esquerda.
+export component ToggleSwitch inherits Rectangle {
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    width: row.preferred-width;
+    height: 32px;
+    accessible-role: switch;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-label: root.checked ? @tr("Ativado") : @tr("Desativado");
+    accessible-action-default => {
+        if root.enabled {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+    row := HorizontalLayout {
+        spacing: 12px;
+        Text {
+            text: root.checked ? @tr("Ativado") : @tr("Desativado");
+            color: root.enabled ? Theme.text : Theme.muted;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 40px;
+                height: 20px;
+                border-radius: 10px;
+                opacity: root.enabled ? 1 : 0.45;
+                background: root.checked ? (touch.has-hover ? Theme.accent-hover : Theme.accent) : (touch.has-hover ? Theme.control-hover : transparent);
+                border-width: root.checked ? 0px : 1px;
+                border-color: Theme.secondary;
+                Rectangle {
+                    width: touch.pressed ? 14px : 12px;
+                    height: 12px;
+                    border-radius: 6px;
+                    x: root.checked ? parent.width - self.width - 4px : 4px;
+                    y: 4px;
+                    background: root.checked ? #ffffff : Theme.secondary;
+                    animate x { duration: 120ms; easing: ease-out; }
+                }
+            }
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+// Slider do WinUI: trilho fino, parte preenchida e miolo do botão redondo na cor de destaque.
+// O arrasto não grava em `value`: gravar desfaria a ligação com a propriedade de quem usa, e
+// depois "Restaurar padrão" mudava o número sem mover o controle. Quem usa recebe `released` e
+// devolve o valor novo; durante o arrasto, `shown` traz o valor da posição do mouse.
+export component RangeSlider inherits Rectangle {
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <float> value;
+    in property <bool> enabled: true;
+    out property <float> shown: touch.pressed ? root.dragging : root.value;
+    // O mouse está segurando o botão.
+    out property <bool> held: touch.pressed;
+    callback released(float);
+    callback moved(float);
+    private property <float> dragging;
+    changed dragging => { if touch.pressed { root.moved(root.dragging); } }
+    width: 240px;
+    height: 32px;
+    accessible-role: slider;
+    accessible-value: Math.round(root.shown);
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    property <float> ratio: Math.max(0, Math.min(1, (root.shown - root.minimum) / Math.max(1, root.maximum - root.minimum)));
+    Rectangle {
+        x: 10px;
+        y: (parent.height - self.height) / 2;
+        width: parent.width - 20px;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.track;
+        opacity: root.enabled ? 1 : 0.4;
+    }
+    Rectangle {
+        x: 10px;
+        y: (parent.height - self.height) / 2;
+        width: (parent.width - 20px) * root.ratio;
+        height: 4px;
+        border-radius: 2px;
+        background: root.enabled ? Theme.accent-text : Theme.muted;
+    }
+    Rectangle {
+        x: (parent.width - 20px) * root.ratio;
+        y: (parent.height - self.height) / 2;
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: Theme.control;
+        border-width: 1px;
+        border-color: Theme.control-stroke;
+        Rectangle {
+            width: touch.pressed ? 10px : (touch.has-hover ? 14px : 12px);
+            height: self.width;
+            border-radius: self.width / 2;
+            background: root.enabled ? Theme.accent-text : Theme.muted;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                root.dragging = Math.max(root.minimum, Math.min(root.maximum, root.minimum + (self.mouse-x - 10px) / (root.width - 20px) * (root.maximum - root.minimum)));
+            }
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
+                root.released(root.dragging);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.dragging = Math.max(root.minimum, Math.min(root.maximum, root.minimum + (self.mouse-x - 10px) / (root.width - 20px) * (root.maximum - root.minimum)));
+            }
+        }
+    }
+}
+
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in property <[image]> icons;
+    // Os ícones têm cor própria (as bandeiras dos idiomas).
+    in property <bool> colored;
+    // Muitas opções em pouco espaço.
+    in property <bool> small;
+    in-out property <int> selected;
+    callback changed(int);
+    property <length> cell: (self.width - 4px - (root.options.length - 1) * 2px) / Math.max(1, root.options.length);
+    height: 32px;
+    border-radius: 4px;
+    background: Theme.control;
+    border-width: 1px;
+    border-color: Theme.control-stroke;
+    Rectangle {
+        x: 2px + root.selected * (root.cell + 2px);
+        y: 2px;
+        width: root.cell;
+        height: parent.height - 4px;
+        border-radius: 3px;
+        background: Theme.accent-soft;
+        animate x { duration: Theme.slide; easing: ease-in-out; }
+    }
+    for option[i] in root.options: Rectangle {
+        accessible-role: button;
+        accessible-label: option;
+        accessible-action-default => {
+            root.selected = i;
+            root.changed(i);
+        }
+        x: 2px + i * (root.cell + 2px);
+        y: 2px;
+        width: root.cell;
+        height: parent.height - 4px;
+        border-radius: 3px;
+        background: i != root.selected && touch.has-hover ? Theme.control-pressed : transparent;
+        HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            if i < root.icons.length: VerticalLayout {
+                alignment: center;
+                Icon {
+                    width: root.colored ? 20px : 14px;
+                    height: 14px;
+                    source: root.icons[i];
+                    colorize: root.colored ? transparent : i == root.selected ? Theme.text : Theme.secondary;
+                }
+            }
+            Text {
+                text: option;
+                color: i == root.selected ? Theme.text : Theme.secondary;
+                font-size: root.small ? 13px : 14px;
+                vertical-alignment: center;
+            }
+        }
+        touch := TouchArea {
+            clicked => {
+                root.selected = i;
+                root.changed(i);
+            }
+        }
+    }
+}
+
+export component SecondaryButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> danger;
+    in property <bool> enabled: true;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    height: 32px;
+    min-width: row.preferred-width + 28px;
+    border-radius: 4px;
+    background: !root.enabled ? Theme.card : touch.pressed ? Theme.control-pressed : (touch.has-hover ? Theme.control-hover : Theme.control);
+    border-width: 1px;
+    border-color: danger && touch.has-hover ? Theme.danger : Theme.control-stroke;
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon {
+                width: 14px;
+                height: 14px;
+                source: root.icon;
+                colorize: !root.enabled ? Theme.muted : root.danger ? Theme.danger : Theme.text;
+            }
+        }
+        Text {
+            text: root.text;
+            color: !root.enabled ? Theme.muted : danger ? Theme.danger : Theme.text;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Só o ícone e o texto, sem caixa; clareia com o mouse em cima.
+export component TextButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    // Na cor de destaque: está valendo (carrossel ligado, lista filtrada).
+    in property <bool> lit;
+    callback clicked;
+    property <color> tint: root.lit ? (touch.has-hover ? Theme.text : Theme.accent-text) : touch.has-hover ? Theme.text : Theme.secondary;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    height: 32px;
+    width: row.preferred-width;
+    row := HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                width: 14px;
+                height: 14px;
+                source: root.icon;
+                colorize: root.tint;
+            }
+        }
+        Text {
+            text: root.text;
+            color: root.tint;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Cartão de configuração (o SettingsCard do WinUI).
+export component SettingsCard inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> description;
+    in property <bool> indent;
+    min-height: 68px;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    border-radius: 4px;
+    HorizontalLayout {
+        padding-left: root.indent ? 58px : 18px;
+        padding-right: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 18px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon {
+                width: 20px;
+                height: 20px;
+                source: root.icon;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: 14px;
+                overflow: elide;
+            }
+            if root.description != "": Text {
+                text: root.description;
+                color: Theme.secondary;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                @children
+            }
+        }
+    }
+}
+
+// Botão da janela: minimizar, maximizar, fechar.
+export component CaptionButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> tip;
+    in property <bool> close;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.tip;
+    accessible-action-default => { root.clicked(); }
+    width: 46px;
+    background: touch.pressed ? (root.close ? #c42b1ccc : Theme.control-pressed) : (touch.has-hover ? (root.close ? #c42b1c : Theme.card-hover) : transparent);
+    Text {
+        text: root.glyph;
+        font-family: "Segoe MDL2 Assets";
+        font-size: 10px;
+        color: root.close && touch.has-hover ? #ffffff : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component SectionHeader inherits Text {
+    color: Theme.text;
+    font-size: 14px;
+    font-weight: 600;
+    height: 46px;
+    vertical-alignment: center;
+}
+
+// Grupo de cartões, com o título em cima.
+export component SettingsSection inherits VerticalLayout {
+    in property <string> title;
+    spacing: 4px;
+    SectionHeader { text: root.title; }
+    @children
+}
+
+// Linha de abas: a barrinha pega o ícone e a palavra da aba selecionada e desliza até a próxima.
+export component TabRow inherits Rectangle {
+    in property <length> bar-x;
+    in property <length> bar-width;
+    HorizontalLayout {
+        spacing: 4px;
+        @children
+    }
+    Rectangle {
+        x: root.bar-x;
+        y: parent.height - 6px;
+        width: root.bar-width;
+        height: 3px;
+        border-radius: 2px;
+        background: Theme.accent-text;
+        animate x, width { duration: Theme.slide; easing: ease-in-out; }
+    }
+}
+
+export component TopTab inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    // Onde estão o ícone e a palavra dentro da aba, para a barrinha do TabRow.
+    out property <length> content-x: (self.width - self.content-width) / 2;
+    out property <length> content-width: row.preferred-width;
+    callback clicked;
+    accessible-role: tab;
+    accessible-label: label;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    width: row.preferred-width + 24px;
+    border-radius: 4px;
+    background: enabled && touch.has-hover && !active ? Theme.card-hover : transparent;
+    // A aba reserva a largura da palavra em negrito: selecionar não empurra as vizinhas.
+    bold := Text {
+        visible: false;
+        text: root.label;
+        font-size: 14px;
+        font-weight: 600;
+    }
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.icon;
+            }
+        }
+        Text {
+            width: bold.preferred-width;
+            text: label;
+            color: root.enabled ? Theme.text : Theme.muted;
+            font-size: 14px;
+            font-weight: active ? 600 : 400;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Caixa de texto do WinUI: fundo de controle, linha embaixo que fica na cor de destaque com o foco.
+export component TextBox inherits Rectangle {
+    in property <string> placeholder;
+    in-out property <string> text;
+    in property <image> trailing-icon;
+    in property <InputType> input-type: InputType.text;
+    callback edited(string);
+    callback accepted(string);
+    // O campo soltou o teclado porque clicaram fora dele.
+    callback left();
+    callback escaped();
+    // Cola no lugar do que estiver escrito, com o teclado noutro ponto da tela.
+    public function paste() {
+        input.focus();
+        input.select-all();
+        input.paste();
+    }
+    // Já com o texto marcado, pronto para escrever por cima.
+    public function begin() {
+        input.focus();
+        input.select-all();
+    }
+    property <int> presses: Pointer.presses;
+    changed presses => {
+        if Pointer.x < self.absolute-position.x || Pointer.x > self.absolute-position.x + self.width || Pointer.y < self.absolute-position.y || Pointer.y > self.absolute-position.y + self.height {
+            if input.has-focus {
+                input.clear-focus();
+                root.left();
+            } else {
+                // Sem a janela ativa o campo não se mostra selecionado, mas ainda é o dono do teclado.
+                input.clear-focus();
+            }
+        }
+    }
+    height: 32px;
+    border-radius: 4px;
+    clip: true;
+    background: input.has-focus ? Theme.field-focus : (touch.has-hover ? Theme.control-hover : Theme.control);
+    border-width: 1px;
+    border-color: Theme.control-stroke;
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.text;
+        clicked => { input.focus(); }
+    }
+    Rectangle {
+        x: 11px;
+        width: parent.width - 22px - (root.trailing-icon.width > 0 ? 24px : 0px);
+        clip: true;
+        input := TextInput {
+            // Texto maior que o campo (um endereço): anda para o cursor ficar sempre à vista.
+            property <length> shift;
+            x: Math.min(0px, Math.max(parent.width - self.width, self.shift));
+            width: Math.max(parent.width, self.preferred-width + self.text-cursor-width);
+            height: parent.height;
+            vertical-alignment: center;
+            single-line: true;
+            text <=> root.text;
+            input-type: root.input-type;
+            color: Theme.text;
+            font-size: 13px;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: #ffffff;
+            accessible-label: root.placeholder;
+            edited => { root.edited(self.text); }
+            accepted => { root.accepted(self.text); }
+            key-pressed(e) => {
+                if e.text == Key.Escape {
+                    self.clear-focus();
+                    root.escaped();
+                    return accept;
+                }
+                reject
+            }
+            cursor-position-changed(at) => {
+                if at.x + self.shift < 0px {
+                    self.shift = -at.x;
+                } else if at.x + self.shift > parent.width - self.text-cursor-width {
+                    self.shift = parent.width - self.text-cursor-width - at.x;
+                }
+            }
+        }
+    }
+    if root.text == "": Text {
+        x: 11px;
+        height: parent.height;
+        text: root.placeholder;
+        color: Theme.muted;
+        font-size: 13px;
+        vertical-alignment: center;
+    }
+    if root.trailing-icon.width > 0: Icon {
+        x: parent.width - 28px;
+        y: (parent.height - self.height) / 2;
+        width: 15px;
+        height: 15px;
+        source: root.trailing-icon;
+        colorize: Theme.secondary;
+    }
+    Rectangle {
+        y: parent.height - self.height;
+        height: input.has-focus ? 2px : 1px;
+        background: input.has-focus ? Theme.accent-text : Theme.field-underline;
+    }
+}

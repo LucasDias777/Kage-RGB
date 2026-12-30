@@ -1,0 +1,7 @@
+/target
+*.pdb
+.env
+.env.*
+/.local
+/.claude
+__pycache__/
