@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-escuro.svg" />
-  <img src="assets/brand/logo-claro.svg" alt="Kage RGB" width="420" />
+  <img src="assets/brand/logo-claro.svg" alt="Kage RGB" width="280" />
 </picture>
 
 <p>
@@ -16,15 +16,15 @@
 <br/>
 
 <p>
-  <img alt="Windows 10 e 11" src="https://img.shields.io/badge/Windows-10_|_11-0078D4?style=for-the-badge" />
+  <img alt="Windows 10 e 11" src="https://img.shields.io/badge/Windows-10_|_11-0078D4?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTEgMWgxMC40djEwLjRIMXpNMTIuNiAxSDIzdjEwLjRIMTIuNnpNMSAxMi42aDEwLjRWMjNIMXpNMTIuNiAxMi42SDIzVjIzSDEyLjZ6Ii8%2BPC9zdmc%2B" />
   <img alt="Rust" src="https://img.shields.io/badge/Rust-2024-CE422B?style=for-the-badge&logo=rust&logoColor=white" />
-  <img alt="Versão 0.8.0" src="https://img.shields.io/badge/Vers%C3%A3o-0.8.0-00c46a?style=for-the-badge" />
-  <img alt="Feito com Slint" src="https://img.shields.io/badge/Feito_com-Slint-2379F4?style=for-the-badge" />
+  <img alt="Versão 0.8.0" src="https://img.shields.io/badge/Vers%C3%A3o-0.8.0-00c46a?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjI0IDI0IDIwOCAyMDgiPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDAgMTI4IDEyOCkiIGZpbGw9IiNGRjUwMTAiIGQ9Ik05MSAxMDdDODEgOTQgODAgNzEgODYgNTRDODkgNDYgOTQgNDIgMTAzIDM5TDE0NSAyNkMxNTYgMjMgMTY0IDI2IDE3MiAzMkMxODIgNDAgMTkxIDUzIDE5NiA2N0MxOTkgNzYgMTk0IDgzIDE4NCA4M0MxNTAgODEgMTI2IDg1IDEwNSAxMDdDMTAxIDExMSA5NSAxMTIgOTEgMTA3WiIvPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDEyMCAxMjggMTI4KSIgZmlsbD0iIzJBRUE5MyIgZD0iTTkxIDEwN0M4MSA5NCA4MCA3MSA4NiA1NEM4OSA0NiA5NCA0MiAxMDMgMzlMMTQ1IDI2QzE1NiAyMyAxNjQgMjYgMTcyIDMyQzE4MiA0MCAxOTEgNTMgMTk2IDY3QzE5OSA3NiAxOTQgODMgMTg0IDgzQzE1MCA4MSAxMjYgODUgMTA1IDEwN0MxMDEgMTExIDk1IDExMiA5MSAxMDdaIi8%2BPHBhdGggdHJhbnNmb3JtPSJyb3RhdGUoMjQwIDEyOCAxMjgpIiBmaWxsPSIjNDY4QUZGIiBkPSJNOTEgMTA3QzgxIDk0IDgwIDcxIDg2IDU0Qzg5IDQ2IDk0IDQyIDEwMyAzOUwxNDUgMjZDMTU2IDIzIDE2NCAyNiAxNzIgMzJDMTgyIDQwIDE5MSA1MyAxOTYgNjdDMTk5IDc2IDE5NCA4MyAxODQgODNDMTUwIDgxIDEyNiA4NSAxMDUgMTA3QzEwMSAxMTEgOTUgMTEyIDkxIDEwN1oiLz48Y2lyY2xlIGN4PSIxMjgiIGN5PSIxMjgiIHI9IjIyIiBmaWxsPSIjRkZGOEYwIi8%2BPC9zdmc%2B" />
+  <img alt="Feito com Slint" src="https://img.shields.io/badge/Feito_com-Slint-2379F4?style=for-the-badge&logo=slint&logoColor=white" />
 </p>
 
 <br/>
 
-<a href="https://github.com/LucasDias777/Kage-RGB/releases/latest/download/Kage-RGB.zip"><img alt="Baixar o Kage RGB" src="https://img.shields.io/badge/BAIXAR_O_KAGE_RGB-0078D4?style=for-the-badge&logo=windows&logoColor=white" width="250" /></a>
+<a href="https://github.com/LucasDias777/Kage-RGB/releases/latest/download/Kage-RGB.zip"><img alt="Baixar o Kage RGB" src="https://img.shields.io/badge/BAIXAR_O_KAGE_RGB-0078D4?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTEgMWgxMC40djEwLjRIMXpNMTIuNiAxSDIzdjEwLjRIMTIuNnpNMSAxMi42aDEwLjRWMjNIMXpNMTIuNiAxMi42SDIzVjIzSDEyLjZ6Ii8%2BPC9zdmc%2B" width="250" /></a>
 
 <br/><br/>
 
