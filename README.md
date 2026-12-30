@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-escuro.svg" />
-  <img src="assets/brand/logo-claro.svg" alt="Kage RGB" width="280" />
+  <img src="assets/brand/logo-claro.svg" alt="Kage RGB" width="240" />
 </picture>
 
 <p>
@@ -10,7 +10,7 @@
 </p>
 
 <p>
-  App nativo para Windows, em Rust, da família do <a href="https://github.com/LucasDias777/Kage">Kage</a>. Controla ventoinhas, watercooler, memória, faixas e placa de vídeo, com 56 efeitos e um editor para montar os seus. Um motor pequeno na bandeja pinta as luzes; a janela só existe enquanto está aberta.
+  Ventoinhas, watercooler, memória, faixas e placa de vídeo, com 56 efeitos e um editor para montar os seus. Da família do <a href="https://github.com/LucasDias777/Kage">Kage</a>.
 </p>
 
 <br/>
