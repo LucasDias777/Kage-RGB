@@ -177,6 +177,48 @@ float4 shade(Point i, out float cover) {
         float w = max(length(ddx(p)), length(ddy(p)));
         float d = max(max(q.x, q.y) - 0.32, (q.x + q.y) * 0.7071 - 0.36);
         shadow = lerp(1 - cut(d, w) * 0.94, 0.62, smoothstep(0.35, 0.9, w));
+    } else if (pattern == 13) {
+        // Alumínio escovado: riscos finos ao longo de u, cada um inclinado de um jeito. É o que quebra o reflexo em fios de luz. De longe eles
+        // se juntam, e sobra só o brilho mais largo.
+        float3 px = ddx(i.world), py = ddy(i.world);
+        float2 ux = ddx(i.uv), uy = ddy(i.uv);
+        float3 across = (py * ux.x - px * uy.x) * (ux.x * uy.y - ux.y * uy.x < 0 ? -1 : 1);
+        across /= max(length(across), 1e-6);
+        float w = max(abs(ux.y), abs(uy.y));
+        float thick = hash(float2(floor(i.uv.y * 7) + 11, floor(i.uv.x * 0.09 + hash(float2(floor(i.uv.y * 7), 5)) * 7))) - 0.5;
+        float thin = hash(float2(floor(i.uv.y * 19) + 37, floor(i.uv.x * 0.16 + hash(float2(floor(i.uv.y * 19), 3)) * 9))) - 0.5;
+        thick *= saturate(1.5 - w * 7); thin *= saturate(1.5 - w * 19);
+        n = normalize(n + across * (thick * 0.10 + thin * 0.18));
+        shadow = 1 + thick * 0.14 + thin * 0.20;
+    } else if (pattern == 14) {
+        // Grão fino de metal jateado ou de encapsulado de chip.
+        float w = max(length(ddx(i.uv)), length(ddy(i.uv)));
+        float2 cell = floor(i.uv * 6.5);
+        float2 grain = float2(hash(cell + 3), hash(cell.yx + 71)) - 0.5;
+        float near_ = saturate(1.4 - w * 6);
+        shadow = 1 + (grain.x + grain.y) * 0.34 * near_;
+        rough += grain.x * 0.12 * near_;
+    } else if (pattern == 11) {
+        // As aletas da placa de vídeo: a borda clara de cada chapa e, no vão, o lado da vizinha, que escurece quanto mais fundo o olho entra.
+        const float pitch = 1.83, edge = 0.36, gap = pitch - edge, fade = 2.4;
+        float3 px = ddx(i.world), py = ddy(i.world);
+        float2 ux = ddx(i.uv), uy = ddy(i.uv);
+        float turn = ux.x * uy.y - ux.y * uy.x < 0 ? -1 : 1;
+        float3 along = (px * uy.y - py * ux.y) * turn, down = (py * ux.x - px * uy.x) * turn;
+        along /= max(length(along), 1e-6); down /= max(length(down), 1e-6);
+        float side = dot(v, along), slope = max(abs(side) / max(abs(dot(n, v)), 0.05), 0.02);
+        float at = clamp(frac(i.uv.x / pitch - 0.5) * pitch - edge * 0.5, 0, gap), deep = (side > 0 ? at : gap - at) / slope;
+        float far = smoothstep(pitch * 0.35, pitch * 0.9, fwidth(i.uv.x));
+        float flank = lerp(exp(-deep / fade), (1 - exp(-gap / (slope * fade))) * slope * fade / gap, far);
+        float inside = 0.03 + 0.30 * flank;
+        // O tubo de calor que atravessa as aletas aparece no fundo do vão, só quando se olha quase de frente.
+        if (abs(i.uv.y) < 3) {
+            float t = i.uv.y / 3;
+            float3 curve = normalize(n * sqrt(1 - t * t) + down * t);
+            float seen = lerp(smoothstep(4, 9, deep), saturate(1 - slope * 6 / gap), far);
+            inside += seen * dot(studio(reflect(-v, curve), 0.22), 0.55) * (1 - t * t);
+        }
+        shadow = lerp(inside, 1.35, stripes(i.uv.x, pitch, edge / pitch));
     }
 
     float ndv = saturate(dot(n, v));
@@ -188,6 +230,25 @@ float4 shade(Point i, out float cover) {
     // Quem acende já tem a cor dada pelo LED: o plástico leitoso quase não devolve a luz de fora.
     float3 matte = color * (1 - metal) * (i.light.w * white + lit) * (lamp >= 0 && lamp != 254 ? 0.12 : 1);
     float3 mirror = fresnel * (studio(r, rough) * open + lit * (metal > 0.5 ? 0.9 : 0.55));
+    if (pattern == 12) {
+        // Metal preto e polido: três pares de luzes altas e estreitas em volta dão os dois fios claros que um tubo mostra numa sala.
+        // Vale o par que está do lado de quem olha; só aparece onde o metal é curvo e se apaga perto da borda do tubo. De longe, o fio
+        // se espalha em vez de piscar.
+        float2 q = r.xy / max(length(r.xy), 1e-4);
+        float2 wide = fwidth(q), side = v.xy / max(length(v.xy), 1e-4);
+        float blur = min(length(wide) * 0.5, 0.8), line_ = 0.085, w = sqrt(line_ * line_ + blur * blur);
+        float bend = smoothstep(0.03, 0.14, length(fwidth(n)) / max(length(fwidth(i.world)), 1e-5));
+        static const float2 lamps[3] = { float2(-0.9659, -0.2588), float2(0.7071, -0.7071), float2(0.2588, 0.9659) };
+        float thin = 0, soft = 0;
+        [unroll] for (int s = 0; s < 3; s++) {
+            float turn = atan2(lamps[s].x * q.y - lamps[s].y * q.x, dot(lamps[s], q)), near_ = smoothstep(0.2, 0.8, dot(lamps[s], side));
+            float2 off = (float2(turn - 0.35, turn + 0.35)) / w;
+            thin += dot(exp(-off * off), float2(1.0, 0.62)) * line_ / w * near_;
+            soft += exp(-(turn + 0.9) * (turn + 0.9) / 0.30) * near_;
+        }
+        float fade = ndv * ndv * ndv;
+        mirror += (thin * 0.66 + soft * 0.035) * force * fade * bend * open * float3(1.0, 0.992, 0.978);
+    }
     if (coat > 0) mirror += (0.04 + 0.96 * pow(1 - ndv, 5)) * coat * (studio(r, 0.04) * open + lit * 0.25);
     float3 sum = (matte + mirror) * (pattern == 4 ? 1 : shadow);
     if (lamp >= 0) {
@@ -249,7 +310,7 @@ float4 mask_ps(Point i) : SV_Target {
 
 uint name_ps(Point i) : SV_Target {
     int p = role[i.id.x].x;
-    clip(p == 1 || p == 2 || p == 8 || p == 9 || mood[i.id.y].x < 0.5 ? -1 : 1);
+    clip(p == 1 || p == 2 || p == 8 || p == 9 || mood[i.id.y].x < 0.4 ? -1 : 1);
     return i.id.y + 1;
 }
 

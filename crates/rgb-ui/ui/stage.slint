@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon } from "controls.slint";
+import { Balloon, Hint } from "tips.slint";
 
 component ViewButton inherits Rectangle {
     in property <image> icon;
@@ -39,6 +40,7 @@ component Turner inherits Rectangle {
     background: touch.has-hover ? #38383b : transparent;
     Icon { width: 18px; height: 18px; source: root.icon; colorize: #c8c8cc; }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Hint { words: root.label; over: touch.has-hover; }
 }
 
 // O computador em 3D: o quadro vem pronto do programa; aqui ficam o mouse, os nomes e os botões da vista.
@@ -56,6 +58,8 @@ export component Stage inherits Rectangle {
     in property <bool> folded;
     callback fold(bool);
     in property <bool> away;
+    // Para onde o botão de voltar leva.
+    in property <string> back;
     in property <bool> open;
     in property <bool> focused;
     // Com Ctrl se escolhem várias.
@@ -88,7 +92,11 @@ export component Stage inherits Rectangle {
             reject
         }
     }
+    // Com o lugar dito, a imagem não entra na conta do layout. Sem isso, cada quadro refazia a posição de tudo na página e acordava
+    // as animações dela, e o Slint desenhava a tela duas vezes.
     Image {
+        x: 0;
+        y: 0;
         width: 100%;
         height: 100%;
         source: root.picture;
@@ -198,23 +206,17 @@ export component Stage inherits Rectangle {
         y: 12px;
         width: self.preferred-width;
         spacing: 8px;
-        if root.away: ViewButton { icon: @image-url("icons/arrow-left.svg"); label: "Gabinete inteiro"; clicked => { root.home(); } }
+        if root.away: ViewButton { icon: @image-url("icons/arrow-left.svg"); label: root.back; clicked => { root.home(); } }
         if !root.focused: ViewButton { icon: @image-url("icons/door-open.svg"); label: root.open ? "Fechar a porta" : "Abrir a porta"; lit: root.open; clicked => { root.door(); } }
     }
-    // O nome da peça, ao lado do mouse.
-    if root.hovered != "" && touch.has-hover && !touch.carried: Rectangle {
-        x: max(4px, min(parent.width - self.width - 4px, touch.mouse-x + 16px));
-        y: max(4px, min(parent.height - self.height - 4px, touch.mouse-y + 20px));
-        width: label.preferred-width + 20px;
-        height: 26px;
-        border-radius: 4px;
-        background: #0d0d0eee;
-        border-width: 1px;
-        border-color: #505054;
-        label := Text {
-            text: root.hovered;
-            color: #f0f0f2;
-            font-size: 13px;
-        }
+    // O nome da peça, por cima do mouse. O balão é sempre o claro: a cena é escura nos dois temas.
+    if root.hovered != "" && touch.has-hover && !touch.carried: Balloon {
+        property <bool> under: touch.mouse-y - self.height - 12px < 4px;
+        light: true;
+        words: root.hovered;
+        tail: self.under ? 1 : 0;
+        x: Math.round(Math.max(4px, Math.min(parent.width - self.width - 4px, touch.mouse-x - self.width / 2)) / 1px) * 1px;
+        y: Math.round((self.under ? touch.mouse-y + 28px : touch.mouse-y - self.height - 12px) / 1px) * 1px;
+        tail-at: Math.max(12px, Math.min(self.width - 12px, touch.mouse-x - self.x));
     }
 }

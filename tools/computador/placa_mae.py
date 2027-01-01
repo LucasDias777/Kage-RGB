@@ -238,11 +238,86 @@ def soquete(p, k):
     relevo = mat("relevo do soquete", (0.135, 0.140, 0.155), 0.45)
     p.texto("SOCKET  AM4", 2.3, relevo, T @ mover(24.2, 0.6, 0.02) @ rot(-90, "Z"), fonte="bahnschrift.ttf", esp=0.04)
     p.chapa(ret(21.8, -22.9, 23.4, -20.9, 0.2), [ret(22.15, -22.55, 23.05, -21.6)], 0.05, relevo, mx=T, so_topo=True)
-    # A alavanca de metal, presa pela trava da base.
-    p.tubo([tuple(C @ Vector(v)) for v in ((27.6, -20.4, 4.0), (27.0, -22.4, 4.4), (24.6, -23.4, 4.1), (18.0, -23.4, 3.3), (-6.8, -23.4, 3.1), (-12.6, -23.8, 3.1), (-26.6, -23.8, 3.1))], 0.8, ACO_CLARO, lados=12, passos=6)
+    # A alavanca de metal, presa pela trava da base. É uma peça à parte, porque levanta: o eixo é o mesmo LEVER do gpu.rs.
+    alavanca = Peca("alavanca")
+    alavanca.tubo([tuple(C @ Vector(v)) for v in ((27.6, -20.4, 4.0), (27.0, -22.4, 4.4), (24.6, -23.4, 4.1), (18.0, -23.4, 3.3), (-6.8, -23.4, 3.1), (-12.6, -23.8, 3.1), (-26.6, -23.8, 3.1))], 0.8, ACO_CLARO, lados=12, passos=6)
     p.caixa((0, 0, 0), (2.4, 3.6, 0.8), base, 0.2, giro=C @ mover(-9.0, -22.7, 4.35))
     p.caixa((0, 0, 0), (2.4, 0.7, 2.6), base, 0.2, giro=C @ mover(-9.0, -24.7, 3.4))
     k.ocupado.append((400, 262, 612, 438))
+
+
+def dissipador_da_forca(p):
+    """A capa das entradas e o dissipador com a águia, traçados na foto de frente (500 pontos de largura). O que é alto aparece deslocado
+    para fora na foto: `t` desconta isso pela altura do ponto."""
+    def t(x, y, h=0.0):
+        k = 1 + h / 870
+        return MX + 121.2 + (x - 250) * 0.5533 / k, MY - h, MZ - 122.1 - (y - 244.5) * 0.55 / k
+
+    def bloco(pts, h0, h1, m, lado=None):
+        q = [t(x, y, h1) for x, y in pts]
+        p.chapa([(a, c) for a, _, c in q], [], h1 - h0, m, mx=na_porta(0, MY - h0, 0), lado=lado)
+
+    def tira(a, b, w, h, m):
+        """Um risco de largura `w` mm na face de altura `h`."""
+        a, b = (Vector((q[0], q[2])) for q in (t(*a, h), t(*b, h)))
+        d = (b - a).normalized() * w / 2
+        p.chapa([(a.x - d.y, a.y + d.x), (b.x - d.y, b.y + d.x), (b.x + d.y, b.y - d.x), (a.x + d.y, a.y - d.x)], [], 0.06, m, mx=na_porta(0, MY - h, 0), so_topo=True)
+
+    risco = mat("risco da capa", 0.045, 0.40, 0.4)
+    # A capa das entradas: a base riscada na diagonal, a faixa lisa por cima, a fresta de tela entre ela e o dissipador e o canto preto.
+    bloco([(17, 20), (50, 21), (54, 22.5), (75, 58), (75, 62), (46, 62), (46, 230), (68, 260), (68, 318), (17, 318)], 0, 36.4, CAPA2)
+    bloco([(50, 21.4), (70, 23), (74, 27), (82, 42), (82, 58), (74, 58), (53, 22.5)], 0, 27, PLAST2)
+    bloco([(17.6, 21), (42, 33.6), (42, 283), (17.6, 316)], 36.0, 37.8, CAPA2)
+    tira((44, 34), (44, 236), 1.9, 36.42, mat("fresta da capa", 0.004, 0.7, padrao=FURO_FINO))
+    tira((44.2, 236), (45.6, 317), 0.7, 36.42, POCO)
+    for n in range(7):
+        # Riscos paralelos à borda, em cima e embaixo.
+        x = 24 + n * 4.2
+        tira((max(x, 44.5) if x < 30 else x, 22 if x > 30 else 27), (min(x + 21, 74), 57), 0.45, 36.42, risco)
+    for n in range(12):
+        x0, y0, y1 = 46.8, 238 + n * 6.6, 317.4
+        fim = min(67.4, x0 + (y1 - y0) / 1.18)
+        tira((x0, y0), (fim, y0 + (fim - x0) * 1.18), 0.45, 36.42, risco)
+    escrito = quadro(t(37.4, 241, 37.85), (0, 0, 1), (0, -1, 0))
+    p.texto("Pre-Installed IO Armor", 1.7, risco, escrito, fonte="bahnschrift.ttf", esp=0.03, esticado=1.25)
+
+    # O dissipador: a tampa reta com o canto de baixo cortado na diagonal, e a dobra que desce para a direita.
+    A, B_, f_ = 38.6, 24.0, 31.5
+    q = {n: Vector(t(*v)) for n, v in dict(a=(46.4, 59, A), b=(119, 59, A), c=(119, 152, A), d=(119, 268, f_), e=(90, 268, A), f=(78, 268, A), g=(46.4, 231, A)).items()}
+    q["d"].x = q["b"].x
+    for l in ("abcefg", "cde"):
+        p.malha([tuple(q[n]) for n in l], [tuple(range(len(l)))], CAPA if len(l) > 3 else mat("dobra do dissipador", 0.032, 0.42, 0.55))
+        a, b, c = (Vector(p.v[-len(l) + n]) for n in range(3))
+        if (b - a).cross(c - a).y > 0:
+            p.f[-1] = p.f[-1][::-1]
+    volta = "abcdefg"
+    for n, l in enumerate(volta):
+        a, b = q[l], q[volta[(n + 1) % len(volta)]]
+        fundo = MY - B_
+        vs = [tuple(a), tuple(b), (b.x, fundo, b.z), (a.x, fundo, a.z)]
+        nn = (Vector(vs[1]) - Vector(vs[0])).cross(Vector(vs[2]) - Vector(vs[0]))
+        meio = (a + b) / 2 - (q["a"] + q["d"]) / 2
+        p.malha(vs, [(0, 1, 2, 3) if nn.dot(meio) > 0 else (3, 2, 1, 0)], CAPA)
+    # O corpo embaixo da tampa e, à direita, o degrau com as cinco aletas compridas.
+    alu = mat("aleta da forca", 0.046, 0.36, 0.7)
+    corpo = [(50, 64), (120, 64), (134, 84), (134, 240), (128, 264), (80, 264), (50, 228)]
+    bloco(corpo, 0.4, B_ + 0.2, PLAST2)
+    degrau = [(117, 61), (125.4, 61), (143, 84), (143, 240), (135, 268), (117, 268)]
+    bloco(degrau, 27.6, 30.6, CAPA)
+    for n in range(5):
+        bloco(degrau, 6.4 + n * 4.3, 6.4 + n * 4.3 + 2.4, alu)
+
+    # A linha laranja: reta, com a ponta em bisel, e as duas peças da diagonal.
+    H = A + 0.02
+    for l in ([(50, 82.5), (53.4, 79.5), (53.4, 217), (50, 221)], [(50.4, 222.6), (53.8, 218.4), (71, 239.4), (71, 250.4)], [(49.6, 224.6), (71.4, 253.4), (77.6, 266.6), (75, 267), (49.6, 232.4)]):
+        r = [t(x, y, H) for x, y in l]
+        p.chapa([(a, c) for a, _, c in r], [], 0.06, LARANJA, mx=na_porta(0, MY - H, 0), so_topo=True)
+    # A águia, com o corte que separa o bico da asa.
+    G = quadro(t(88, 141.5, H), (1, 0, 0), (0, -1, 0))
+    p.marca("aguia", 30.8, mat("aguia da capa", 0.42, 0.4), G)
+    a, b = (Vector(((x - 88) * 0.5305, (141.5 - y) * 0.5273)) for x, y in ((93.5, 137.5), (71, 162)))
+    d = (b - a).normalized() * 0.22
+    p.chapa([(a.x - d.y, a.y + d.x), (b.x - d.y, b.y + d.x), (b.x + d.y, b.y - d.x), (a.x + d.y, a.y - d.x)], [], 0.02, CAPA, mx=G @ mover(z=0.13), so_topo=True)
 
 
 def frente_da_placa(p):
@@ -268,19 +343,8 @@ def frente_da_placa(p):
     # O fio dourado que separa a parte do áudio.
     k.fio([(64, 786), (176, 786), (204, 814), (204, 928)], 0.7, mat("guarda do audio", (0.20, 0.15, 0.05), 0.4, 0.5), h=0.04)
 
-    # Capa da entrada traseira e o dissipador com a águia.
-    def capa(pts, alto, m, h=0.0):
-        p.chapa([(MX + P(x, y)[0], MZ - P(x, y)[1]) for x, y in pts], [], alto, m, mx=na_porta(0, MY - h, 0))
-    capa([(54, 48), (108, 48), (146, 112), (146, 122), (80, 122), (80, 412), (162, 524), (136, 560), (136, 624), (54, 624)], 38, CAPA2)
-    capa([(78, 118), (238, 118), (216, 440), (206, 524), (160, 524), (78, 412)], 35, CAPA)
-    capa([(238, 118), (276, 118), (278, 170), (240, 455), (253, 524), (206, 524), (216, 440)], 29, CAPA)
-    for i in range(12):
-        x0, y0 = 58, 440 + i * 15
-        k.fio([(x0, y0 + 14), (x0 + 24 + min(i, 4) * 10, y0 + 14 - 24 - min(i, 4) * 10)], 0.9, PLAST, h=38.05)
-    p.marca("aguia", 33, mat("aguia da capa", 0.42, 0.4), no(168, 262, 35.05))
-    k.fio([(101, 158), (101, 424), (156, 522)], 1.7, LARANJA, h=35.05)
-    k.fio([(114, 440), (163, 523)], 1.1, LARANJA, h=35.05)
-    k.ocupado += [(40, 40, 150, 630), (70, 110, 282, 530)]
+    dissipador_da_forca(p)
+    k.ocupado += [(40, 40, 150, 640), (70, 112, 288, 540)]
 
     # Força: as oito bobinas em L, os capacitores ao lado e a fileira de chaves.
     for x, y in ((303, 113), (374, 113), (444, 113), (303, 158), (303, 203), (303, 248), (303, 293), (303, 338)):
@@ -535,39 +599,145 @@ def costas_da_placa(p):
     k.escrito("GIGABYTE", 200, 330, 3.4, giro=90)
 
 
+def icone_usb(p, m, mx, alto=5.2):
+    """O tridente do USB, em pé no plano xy, com `alto` mm."""
+    k = alto / 10
+    q = lambda l: [(x * k, y * k) for x, y in l]
+    p.chapa(q([(-0.35, -3.6), (0.35, -3.6), (0.35, 3.4), (-0.35, 3.4)]), [], 0.05, m, mx=mx, so_topo=True)
+    p.chapa(q([(-1.2, 3.2), (1.2, 3.2), (0, 5.0)]), [], 0.05, m, mx=mx, so_topo=True)
+    p.chapa([(x, y - 4.0 * k) for x, y in circ(0, 0, 1.15 * k, 12)], [], 0.05, m, mx=mx, so_topo=True)
+    p.chapa(q([(0.2, -2.0), (2.4, 0.0), (2.4, 1.2), (1.75, 1.2), (1.75, 0.3), (0.2, -1.1)]), [], 0.05, m, mx=mx, so_topo=True)
+    p.chapa(q([(1.3, 1.1), (2.9, 1.1), (2.9, 2.6), (1.3, 2.6)]), [], 0.05, m, mx=mx, so_topo=True)
+    p.chapa(q([(-0.2, -3.0), (-2.3, -1.0), (-2.3, 0.4), (-1.65, 0.4), (-1.65, -0.7), (-0.2, -2.1)]), [], 0.05, m, mx=mx, so_topo=True)
+    p.chapa(circ(-2.0 * k, 1.0 * k, 0.95 * k, 12), [], 0.05, m, mx=mx, so_topo=True)
+
+
 def entradas(p):
-    """A chapa impressa da traseira e os conectores dela."""
-    E = quadro((-229.4, 51.5, 337.0), (0, 0, -1), (-1, 0, 0))  # x local desce, y local vai para a porta
-    p.chapa(ret(-79, -22, 79, 22, 1), [], 0.6, mat("chapa da entrada", 0.012, 0.4), mx=E @ mover(z=-0.4))
-    p.chapa(ret(-79.4, -22.4, 79.4, 22.4, 1), [ret(-77.6, -20.6, 77.6, 20.6, 0.5)], 0.5, ACO_CLARO, mx=E @ mover(z=-0.4))
-    ex, ey = lambda x: (x - 250) / 480 * 158.75, lambda y: (82 - y) / 155 * 44.5
-    p.marca("aguia", 13, BRANCO, E @ mover(ex(125), ey(57), 0.3))
-    for x0, y0, x1, y1 in ((168, 72, 215, 22), (180, 72, 222, 28), (196, 96, 222, 68), (290, 60, 318, 30)):
-        d = Vector((x1 - x0, y1 - y0)).normalized() * 2.2
-        p.chapa([(ex(x), ey(y)) for x, y in ((x0 - d.y, y0 + d.x), (x1 - d.y, y1 + d.x), (x1 + d.y, y1 - d.x), (x0 + d.y, y0 - d.x))], [], 0.05, CINZA, mx=E @ mover(z=0.22), so_topo=True)
-    azul = mat("usb azul", (0.02, 0.12, 0.55), 0.4)
-    def usb(x, y, m):
-        p.caixa((0, 0, 0), (13.4, 6.4, 1.6), ACO_CLARO, 0.3, giro=E @ mover(ex(x), ey(y), 0.7))
-        p.caixa((0, 0, 0), (12.2, 5.2, 0.2), PLAST2, 0, giro=E @ mover(ex(x), ey(y), 1.5))
-        p.caixa((0, 0, 0), (10.4, 2.0, 0.4), m, 0, giro=E @ mover(ex(x), ey(y) + 0.9, 1.6))
-    for x, y, m in ((62, 60, PLAST), (62, 85, PLAST), (240, 66, azul), (240, 90, azul), (340, 104, PLAST), (340, 130, PLAST), (404, 104, azul), (404, 130, azul)):
-        usb(x, y, m)
-    p.cil(tuple((E @ mover(ex(62), ey(121), -0.2)).translation), 6.2, 1.6, ACO_CLARO, eixo="-x", lados=28)
-    for dy, m in ((2.6, mat("ps2 verde", (0.05, 0.35, 0.16), 0.5)), (-2.6, mat("ps2 roxo", (0.18, 0.08, 0.40), 0.5))):
-        p.caixa((0, 0, 0), (9.6 if dy > 0 else 9.6, 5, 0.5), m, 0.2, giro=E @ mover(ex(62), ey(121) + dy, 1.5))
-    p.chapa(ret(-19, -4.6, 19, 4.6, 1.5), [], 2.6, mat("dvi", 0.62, 0.5), mx=E @ mover(ex(147), ey(124), 0.2))
-    for s in (-1, 1):
-        p.cil(tuple((E @ mover(ex(147) + s * 16.6, ey(124), 0.2)).translation), 2.2, 4.4, ACO_CLARO, eixo="-x", lados=6, chanfro=0)
+    """O espelho da traseira: a chapa impressa, encaixada por dentro na abertura do gabinete, e os conectores que saem nela.
+    Medido na foto do espelho original (500 pontos de largura), que os dois mapas abaixo levam para milímetros."""
+    E = quadro((-231.5, 51.5, 338.6), (0, 0, -1), (-1, 0, 0))  # na face de fora do gabinete; x local desce, y local vai para a porta
+    ex, ey = lambda x: (x - 249) / 2.93, lambda y: (83.5 - y) / 2.9
+    no_ = lambda x, y, z=0.0: E @ mover(ex(x), ey(y), z)
+    metal, tinta, traco = mat("chapa do espelho", 0.40, 0.30, 0.55), mat("tinta do espelho", 0.016, 0.50), mat("traco do espelho", 0.155, 0.5)
+    letra = mat("letra do espelho", 0.42, 0.55)
+    F = 0.55  # o quanto a face impressa salta da chapa do gabinete
+
+    def furo(x0, y0, x1, y1, r=0.35):
+        return ret(ex(x0), ey(y1), ex(x1), ey(y0), r, 2)
+
+    usbs = [(62.5, 61, "preto"), (62.5, 84.5, "preto"), (240.5, 62.5, "azul"), (240.5, 88, "azul"), (341.5, 101.5, "preto"), (341.5, 127, "preto"), (403.5, 102, "azul"), (403.5, 127, "bios")]
+    buracos = [furo(x - 20.5, y - 9.5, x + 20.5, y + 9.5) for x, y, _ in usbs]
+    ps2 = circ(ex(62), ey(116.5), 6.35, 32)
+    dvi = [(ex(x), ey(y)) for x, y in ((91, 113), (108, 113), (112, 108.5), (184, 108.5), (188, 113), (205, 113), (205, 136), (188, 136), (184, 139), (112, 139), (108, 136), (91, 136))]
+    hdmi = [(ex(x), ey(y)) for x, y in ((217.5, 120), (262.5, 120), (262.5, 132.5), (256, 139), (224, 139), (217.5, 132.5))]
+    rede = furo(320, 50.5, 363.5, 87.5)
+    sons = [((453, 54.5), (0.10, 0.33, 0.66)), ((453, 87), (0.33, 0.62, 0.16)), ((453, 119), (0.72, 0.20, 0.22))]
+    som = [circ(ex(x), ey(y), 3.72, 24) for (x, y), _ in sons]
+    furos = buracos + [ps2, dvi, hdmi, rede] + som
+    # A face impressa, a borda de metal dobrada em volta dela e a aba que fica por dentro do gabinete: não sobra vão nenhum.
+    face = ret(-78.7, -21.75, 78.7, 21.75, 1.0, 4)
+    p.chapa(face, furos, 0.5, tinta, mx=E @ mover(z=F - 0.5), lado=metal)
+    borda, fora = limpa(face, 1), limpa(encolhe(face, -0.85), 1)
+    n = len(borda)
+    p.malha([(x, y, F - 0.02) for x, y in borda] + [(x, y, F - 0.16) for x, y in encolhe(face, -0.5)] + [(x, y, -1.6) for x, y in fora], [(q * n + i, (q + 1) * n + i, (q + 1) * n + (i + 1) % n, q * n + (i + 1) % n) for q in range(2) for i in range(n)], metal, mx=E, liso=True)
+    p.chapa(ret(-81.2, -25.2, 81.2, 25.2, 1.0), [encolhe(face, 0.6)], 0.4, metal, mx=E @ mover(z=-1.75))
+    # Em volta de cada furo a chapa aparece sem tinta.
+    for f in buracos + [hdmi, rede]:
+        p.chapa(f, [encolhe(f, 0.42)], 0.25, metal, mx=E @ mover(z=F - 0.16))
+    # Os riscos em diagonal e a águia.
+    # Cada risco afina nas duas pontas; as duas faixas largas são recortes à parte. Pontos da foto ampliada oito vezes.
+    r8 = lambda l: [(ex(90 + x / 8), ey(20 + y / 8)) for x, y in l]
+    for x0, y0, x1, y1, w in ((50, 11, 190, 106, 9), (235, 55, 490, 236, 13), (240, 11, 606, 259, 6), (380, 54, 706, 278, 8), (690, 268, 838, 374, 13), (590, 11, 722, 103, 9), (634, 111, 852, 269, 9), (758, 262, 1058, 458, 12), (828, 95, 943, 181, 11), (880, 231, 1018, 332, 10),
+                              (404, 242, 534, 336, 9), (687, 364, 812, 453, 7), (820, 333, 1024, 474, 6), (1240, 624, 1345, 690, 7), (1336, 670, 1626, 866, 5), (1616, 858, 1826, 1012, 9)):
+        a, b = Vector((x0, y0)), Vector((x1, y1))
+        d = (b - a).normalized()
+        n, t = Vector((-d.y, d.x)) * w / 2, d * w * 1.6
+        p.chapa(r8([a, a + t - n, b - n, b, b - t + n, a + n]), [], 0.03, traco, mx=E @ mover(z=F), so_topo=True)
+    for l in ([(360, 11), (424, 11), (520, 78), (700, 215), (752, 258), (764, 290), (735, 276), (640, 210), (520, 128)], [(440, 11), (496, 11), (542, 58), (548, 80), (664, 162), (640, 156), (560, 100)], [(818, 356), (850, 372), (985, 462), (1016, 502), (984, 490), (900, 430)]):
+        p.chapa(r8(l), [], 0.03, traco, mx=E @ mover(z=F), so_topo=True)
+    # A águia do espelho é outro desenho, em duas peças: a asa com a crista em baixo e o bico em gancho. Traçada na foto (62 pontos por mm).
+    ave, cinza = lambda l: [((x - 526) / 62.07, (522 - y) / 62.07) for x, y in l], mat("aguia do espelho", 0.24, 0.5)
+    asa = [(190, 164), (243, 178), (246, 193), (224, 188), (221, 210), (350, 338), (540, 528), (757, 748), (566, 747), (548, 762), (520, 819), (492, 758), (478, 774), (461, 832), (457, 882), (431, 811), (418, 804), (403, 846), (384, 822), (300, 612), (196, 342), (206, 296), (172, 190)]
+    p.chapa(ave(asa), [ave([(214, 293), (275, 345), (262, 400), (221, 322)])], 0.03, cinza, mx=no_(118.2, 75.2, F), so_topo=True)
+    p.chapa(ave([(539, 506), (700, 556), (720, 522), (612, 308), (596, 330), (586, 364), (572, 332), (560, 274), (619, 237), (880, 570), (772, 715), (742, 704)]), [], 0.03, cinza, mx=no_(118.2, 75.2, F), so_topo=True)
+    # As legendas.
+    for s, x, y, gira in (("USB3.2", 240.5, 45.5, 0), ("DVI", 149, 102.5, 0), ("HDMI", 240, 111.5, 0), ("11-0B52-02", 454, 29, 0), ("LINE IN", 437, 55.5, 90), ("LINE OUT", 437, 88, 90), ("MIC", 437, 120, 90), ("USB3.2", 376.5, 103, 90), ("USB3.2", 376.5, 128, 90), ("BIOS", 370.5, 132, 90)):
+        p.texto(s, 1.7, letra, no_(x, y, F) @ rot(gira, "Z") @ Matrix.Diagonal((1.28, 1, 1, 1)), fonte="bahnschrift.ttf", esp=0.03, esticado=1.05)
+    icone_usb(p, letra, no_(33, 74, F))
+    icone_usb(p, letra, no_(313, 115, F))
+    # Teclado, barra e mouse.
+    p.chapa(ret(-1.35, -2.4, 1.35, 2.4, 0.3, 2), [ret(-1.1, -2.15, 1.1, 2.15, 0.2, 2)], 0.03, letra, mx=no_(33, 104, F), so_topo=True)
+    for i in range(6):
+        p.chapa(ret(-0.7, -1.75 + i * 0.66, 0.7, -1.45 + i * 0.66), [], 0.03, letra, mx=no_(33, 104, F), so_topo=True)
+    p.chapa([(-1.3, 1.1), (-1.0, 1.3), (1.3, -1.1), (1.0, -1.3)], [], 0.03, letra, mx=no_(33, 118.5, F), so_topo=True)
+    p.chapa(ret(-1.35, -2.1, 1.35, 1.9, 1.2, 4), [ret(-1.1, -1.85, 1.1, 1.65, 1.0, 4)], 0.03, letra, mx=no_(32, 132.5, F), so_topo=True)
+    p.chapa(ret(-1.2, 0.1, 1.2, 0.35), [], 0.03, letra, mx=no_(32, 132.5, F), so_topo=True)
+    p.chapa(ret(-0.12, 0.2, 0.12, 3.0), [], 0.03, letra, mx=no_(32, 132.5, F), so_topo=True)
+    # A rede: três quadradinhos ligados.
+    for x, y in ((-1.9, 0), (1.5, 1.75), (1.5, -1.75)):
+        q = ret(x - 0.95, y - 0.95, x + 0.95, y + 0.95)
+        p.chapa(q, [encolhe(q, 0.28)], 0.03, letra, mx=no_(312, 68, F), so_topo=True)
+    for q in (ret(-0.95, -0.14, 0.1, 0.14), ret(-0.14, -1.85, 0.14, 1.85), ret(0.1, 1.6, 0.55, 1.88), ret(0.1, -1.88, 0.55, -1.6)):
+        p.chapa(q, [], 0.03, letra, mx=no_(312, 68, F), so_topo=True)
+
+    # As USB: a caixa de metal, a língua de plástico, os contatos e as duas molas de baixo.
+    azul, branca, escura = mat("usb azul", (0.018, 0.13, 0.56), 0.38), mat("usb branca", 0.55, 0.4), mat("usb preta", 0.028, 0.42)
+    for x, y, cor in usbs:
+        N = no_(x, y)
+        cx = ret(-6.5, -2.75, 6.5, 2.75, 0.3, 2)
+        p.chapa(cx, [encolhe(cx, 0.32)], 7.5, metal, mx=N @ mover(z=-7.4))
+        p.chapa(cx, [], 0.3, POCO, mx=N @ mover(z=-7.6), so_topo=True)
+        m = {"preto": escura, "azul": azul, "bios": branca}[cor]
+        p.caixa((0, 0, 0), (11.2, 1.75, 7.0), m, 0.14, giro=N @ mover(0, 1.05, -3.9))
+        if cor != "preto":
+            p.caixa((0, 0, 0), (11.2, 0.9, 1.2), azul, 0.1, giro=N @ mover(0, -1.75, -6.2))
+        for i in range(4):
+            p.caixa((0, 0, 0), (1.0, 0.25, 5.6), CONTATO if cor == "preto" else ESTANHO, 0, giro=N @ mover(-3.5 + i * 7 / 3, 0.12, -4.4))
+        for sx in (-1, 1):
+            p.caixa((0, 0, 0), (1.9, 0.28, 4.6), metal, 0, giro=N @ mover(sx * 2.9, -2.15, -3.2) @ rot(-7, "X"))
+    # PS/2 de duas cores, com os seis pinos, a chave do meio e os três dentes da luva.
+    N = no_(62, 116.5)
+    p.torno([(6.2, -3), (6.2, 0.5), (5.95, 0.75), (4.85, 0.75), (4.62, 0.5), (4.62, -3)], metal, mx=N, lados=40)
+    for lado, m in ((-1, mat("ps2 roxo", (0.20, 0.13, 0.52), 0.45)), (1, mat("ps2 verde", (0.06, 0.40, 0.22), 0.45))):
+        p.chapa([(0, -4.6)] + [(lado * 4.6 * cos(rad(a)), 4.6 * sin(rad(a))) for a in range(-75, 90, 15)] + [(0, 4.6)], [], 0.4, m, mx=N @ mover(z=-1.4))
+    for x, y in ((-1.1, -2.9), (1.1, -2.9), (-3.0, -0.6), (3.0, -0.6), (-2.6, 1.9), (2.6, 1.9)):
+        p.cil(tuple((N @ mover(x, y, -1.02)).translation), 0.52, 0.12, POCO, eixo="-x", lados=12, chanfro=0)
+    p.caixa((0, 0, 0), (1.7, 2.1, 0.2), POCO, 0, giro=N @ mover(0, 1.2, -0.98))
+    # DVI: a chapa com as duas porcas, o corpo claro em D, os 24 pinos em três fileiras e a lâmina.
+    N, claro = no_(148, 124), mat("dvi", 0.60, 0.42)
+    p.chapa([(x - ex(148), y - ey(124)) for x, y in dvi], [], 0.6, metal, mx=N @ mover(z=-0.5))
+    corpo = [(-12.4, 4.0), (12.0, 4.0), (12.9, 3.0), (12.0, -4.0), (-12.4, -4.0), (-13.2, -3.2), (-13.2, 3.2)]
+    p.chapa(encolhe(corpo, -0.55), [corpo], 5.2, metal, mx=N @ mover(z=-0.2))
+    pinos = [ret(-10.6 + i * 1.9, -3.1 + j * 2.15, -9.35 + i * 1.9, -1.85 + j * 2.15) for i in range(8) for j in range(3)] + [ret(6.1, -0.35, 10.0, 0.35)]
+    p.chapa(corpo, pinos, 1.2, claro, mx=N @ mover(z=3.2))
+    p.chapa(corpo, [], 0.2, POCO, mx=N @ mover(z=2.2), so_topo=True)
+    for sx in (-1, 1):
+        p.torno([(2.75, 0), (2.75, 3.6), (2.45, 4.0), (1.55, 4.0), (1.4, 3.7), (1.4, 0.6), (0, 0.6)], metal, mx=N @ mover(sx * 16.4, 0, 0), lados=6, liso=False)
+        p.torno([(1.38, 0.8), (0, 0.8)], POCO, mx=N @ mover(sx * 16.4, 0, 0), lados=12)
+    # HDMI: a caixa com os cantos de baixo cortados e a língua dos contatos.
+    N = no_(240, 128.5)
+    q = [(-6.95, 2.3), (6.95, 2.3), (6.95, -0.6), (5.2, -2.45), (-5.2, -2.45), (-6.95, -0.6)]
+    p.chapa(q, [encolhe(q, 0.34)], 7, metal, mx=N @ mover(z=-6.5))
+    p.chapa(q, [], 0.2, POCO, mx=N @ mover(z=-6.6), so_topo=True)
+    p.caixa((0, 0, 0), (10.6, 1.3, 5.6), escura, 0.12, giro=N @ mover(0, 0.35, -3.6))
+    for i in range(10):
+        p.caixa((0, 0, 0), (0.42, 0.12, 5.0), CONTATO, 0, giro=N @ mover(-4.5 + i, -0.36, -3.6))
+    # Rede: a caixa, a boca com o rebaixo da trava, os oito contatos e as duas luzinhas.
+    N = no_(341.75, 69)
+    boca = [(-5.85, -5.2), (5.85, -5.2), (5.85, 2.3), (3.1, 2.3), (3.1, 4.4), (1.9, 4.4), (1.9, 5.7), (-1.9, 5.7), (-1.9, 4.4), (-3.1, 4.4), (-3.1, 2.3), (-5.85, 2.3)]
+    p.chapa(ret(-7.1, -6.05, 7.1, 6.05, 0.3, 2), [boca], 0.5, metal, mx=N @ mover(z=-0.2))
+    p.chapa(encolhe(boca, -0.3), [boca], 8, escura, mx=N @ mover(z=-8.2))
+    p.chapa(boca, [], 0.2, POCO, mx=N @ mover(z=-8.2), so_topo=True)
     for i in range(8):
-        for j in range(3):
-            p.caixa((0, 0, 0), (0.9, 0.9, 0.2), PLAST2, 0, giro=E @ mover(ex(147) - 8.6 + i * 2.1, ey(124) - 2 + j * 2, 2.9))
-    p.chapa([(-7.6, 2.6), (7.6, 2.6), (7.6, -0.6), (5.6, -2.8), (-5.6, -2.8), (-7.6, -0.6)], [], 1.6, ACO_CLARO, mx=E @ mover(ex(240), ey(125), 0.1))
-    p.chapa([(-6.6, 1.7), (6.6, 1.7), (6.6, -0.4), (5, -1.9), (-5, -1.9), (-6.6, -0.4)], [], 0.1, PLAST2, mx=E @ mover(ex(240), ey(125), 1.7), so_topo=True)
-    p.caixa((0, 0, 0), (16.4, 13.6, 2), ACO_CLARO, 0.3, giro=E @ mover(ex(340), ey(68), 0.8))
-    p.chapa([(-6, 4.6), (6, 4.6), (6, -3), (3.4, -3), (3.4, -5), (-3.4, -5), (-3.4, -3), (-6, -3)], [], 0.1, PLAST2, mx=E @ mover(ex(340), ey(68), 1.85), so_topo=True)
-    for y, c in ((52, (0.10, 0.30, 0.62)), (86, (0.16, 0.50, 0.14)), (120, (0.70, 0.22, 0.22))):
-        p.torno([(1.9, 0.2), (1.9, 1.7), (2.4, 2.2), (4.2, 2.2), (4.6, 1.6), (4.6, 0)][::-1], mat(f"som {y}", c, 0.45), mx=E @ mover(ex(453), ey(y), 0), lados=24)
-        p.torno([(1.9, 0.4), (0, 0.4)], PLAST2, mx=E @ mover(ex(453), ey(y), 0), lados=16)
+        p.caixa((0, 0, 0), (0.5, 0.35, 6.4), CONTATO, 0, giro=N @ mover(-3.57 + i * 1.02, -3.2, -4.6) @ rot(24, "X"))
+    for sx, m in ((-1, mat("luz da rede ambar", (0.50, 0.24, 0.03), 0.35)), (1, mat("luz da rede verde", (0.30, 0.42, 0.05), 0.35))):
+        p.caixa((0, 0, 0), (2.9, 1.6, 0.4), m, 0.1, giro=N @ mover(sx * 5.0, 4.3, 0.28))
+    # Som: o anel colorido, a boca funda e o contato de mola lá dentro.
+    for (x, y), c in sons:
+        N = no_(x, y)
+        p.torno([(1.78, -7), (1.78, 1.0), (2.05, 1.35), (3.2, 1.35), (3.62, 0.95), (3.62, -1.5)][::-1], mat(f"som {y:.0f}", c, 0.36), mx=N, lados=32)
+        p.torno([(1.8, -6.6), (0, -6.6)], POCO, mx=N, lados=16)
+        p.caixa((0, 0, 0), (0.7, 0.3, 3.2), ESTANHO, 0, giro=N @ mover(0.2, -1.5, -2.4))
 
 
 def placa_mae():
@@ -577,54 +747,6 @@ def placa_mae():
     frente_da_placa(p)
     costas_da_placa(p)
     entradas(p)
-    return p
-
-
-def ssd_kingston():
-    """Kingston FURY Renegade com dissipador: 80 x 23,7 x 10,5 mm, com o painel do meio cortado na diagonal."""
-    p = Peca("ssd kingston")
-    N = no(290, 640, 2.2) @ mover(39.5)  # do parafuso, na esquerda, ao conector
-    casca = mat("dissipador do kingston", 0.014, 0.45, 0.25)
-    p.caixa((0, 0, 0), (80, 22, 0.9), PCB, 0.05, giro=N @ mover(z=0.4))
-    p.caixa((0, 0, 0), (3.6, 19, 0.95), OURO, 0, giro=N @ mover(38.4, 0, 0.42))
-    p.chapa([(35.5, 11.8), (-39.6, 11.8), (-39.6, 3.2), (-36.6, 3.2), (-36.6, -3.2), (-39.6, -3.2), (-39.6, -11.8), (35.5, -11.8)], [], 5.6, casca, mx=N @ mover(z=1.0))
-    # Três painéis por cima, separados por dois cortes inclinados, e um sulco comprido de cada lado.
-    d = 4.0
-    for x0, x1, z, m in ((-35.4, -15.4, 1.5, casca), (-13.8, 14.8, 2.1, casca), (16.4, 35.0, 1.5, casca)):
-        ini, fim = x0 > -30, x1 < 30
-        q = [(x0 - (d if ini else 0), -9.0), (x1 - (d if fim else 0), -9.0), (x1 + (d if fim else 0), 9.0), (x0 + (d if ini else 0), 9.0)]
-        p.chapa(q, [], z, m, mx=N @ mover(z=6.6))
-    for s in (-1, 1):
-        p.caixa((0, 0, 0), (73, 1.2, 2.6), casca, 0.4, giro=N @ mover(-2, s * 10.9, 7.4))
-    p.texto("KINGSTON", 1.5, BRANCO, N @ mover(-3.6, 5.0, 8.72), esticado=1.25)
-    p.texto("FURY", 6.6, BRANCO, N @ mover(0, -1.0, 8.72), fonte="ariblk.ttf", inclina=0.22)
-    p.texto("RENEGADE", 1.7, BRANCO, N @ mover(25.6, -4.6, 8.12), esticado=1.05)
-    p.texto("PCIe 4.0 NVMe M.2", 1.1, CINZA, N @ mover(-26, 4.8, 8.12))
-    return p
-
-
-def ssd_xpg():
-    """XPG GAMMIX S11 Pro: dissipador preto com duas ondas vermelhas que se fecham no meio."""
-    p = Peca("ssd xpg")
-    N = no(325, 785, 2.2) @ mover(39.5)
-    vermelho, preto = mat("vermelho xpg", (0.42, 0.008, 0.014), 0.30, 0.75), mat("preto xpg", 0.008, 0.35, 0.4)
-    p.caixa((0, 0, 0), (80, 22, 0.9), PCB, 0.05, giro=N @ mover(z=0.4))
-    p.caixa((0, 0, 0), (3.6, 19, 0.95), OURO, 0, giro=N @ mover(38.4, 0, 0.42))
-    p.chapa([(35.4, 10.9), (-39.4, 10.9), (-39.4, 3), (-36.4, 3), (-36.4, -3), (-39.4, -3), (-39.4, -10.9), (35.4, -10.9)], [], 2.6, preto, mx=N @ mover(z=1.0))
-    # Cada onda é uma casca que nasce fina, engorda até quase tocar a outra e abre de novo.
-    borda = [(-35.0, 9.6), (-28, 8.2), (-18, 5.6), (-8, 3.0), (2, 1.5), (12, 1.3), (22, 2.0), (31, 3.2), (39.2, 4.6)]
-    for s in (-1, 1):
-        vs, n = [], 9
-        for x, y0 in borda:
-            for j in range(n):
-                k = j / (n - 1)
-                y = y0 + (10.9 - y0) * k
-                alto = 3.7 + (1.1 + 0.30 * (10.9 - y0)) * sin(PI * min(k * 1.25 + 0.06, 1)) ** 0.8
-                vs.append((x, s * y, alto if 0 < j < n - 1 else 3.5))
-        fs = [(i * n + j, (i + 1) * n + j, (i + 1) * n + j + 1, i * n + j + 1) for i in range(len(borda) - 1) for j in range(n - 1)]
-        p.malha(vs, fs if s > 0 else [f[::-1] for f in fs], vermelho, mx=N, liso=True)
-        p.malha([(borda[-1][0], s * borda[-1][1], 3.5)] + [(39.2, vs[(len(borda) - 1) * n + j][1], vs[(len(borda) - 1) * n + j][2]) for j in range(n)], [tuple(range(n + 1))[:: s]], vermelho, mx=N)
-    p.texto("XPG", 5.2, BRANCO, N @ mover(-26, 0, 3.62), fonte="ariblk.ttf", inclina=0.25, esticado=1.05)
     return p
 
 

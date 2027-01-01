@@ -142,6 +142,27 @@ pub fn glow(leds: &[Color]) -> Image {
     Image::from_rgba8(buffer)
 }
 
+/// As luzes de um preset numa fita fina de cantos redondos, para a fila dos exemplos do carrossel.
+pub fn ribbon(leds: &[Color], (w, h): (usize, usize)) -> Image {
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(w as u32, h as u32);
+    let half = (w as f32 / 2.0, h as f32 / 2.0);
+    let columns: Vec<Color> = (0..w)
+        .map(|x| {
+            let at = x as f32 / (w - 1).max(1) as f32 * leds.len().saturating_sub(1) as f32;
+            let led = |i: usize| leds.get(i).or(leds.last()).copied().unwrap_or(BLACK);
+            // Apagada, a fita ainda se vê.
+            mix(led(at as usize), led(at as usize + 1), at.fract()).map(|v| 0.13 + v * 0.87)
+        })
+        .collect();
+    for (y, row) in buffer.make_mut_slice().chunks_exact_mut(w).enumerate() {
+        for (x, (to, c)) in row.iter_mut().zip(&columns).enumerate() {
+            let body = edge(outside(x as f32 + 0.5 - half.0, y as f32 + 0.5 - half.1, half, half.1.min(4.0)));
+            *to = pixel(*c, (body * 255.0) as u8);
+        }
+    }
+    Image::from_rgba8(buffer)
+}
+
 /// Uma paleta como tirinha de cores lado a lado.
 pub fn strip(colors: &[Color]) -> Image {
     let (w, h) = (58, 28);
@@ -176,5 +197,13 @@ mod tests {
         assert!(glow(&[BLACK; 4]).to_rgba8().unwrap().as_slice().iter().all(|p| p.a == 0));
         assert!(glow(&[[1.0, 0.0, 0.0]; 4]).to_rgba8().unwrap().as_slice().last().is_some_and(|p| p.a < 20));
         assert!(glow(&[]).size().width > 0);
+    }
+
+    #[test]
+    fn a_fita_do_exemplo_vai_da_primeira_a_ultima_cor() {
+        let ribbon = ribbon(&[[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], (60, 14)).to_rgba8().unwrap();
+        let at = |x: usize, y: usize| ribbon.as_slice()[y * 60 + x];
+        assert!(at(0, 7).r > 240 && at(59, 7).b > 240 && at(0, 0).a < 60 && at(30, 7).a == 255);
+        assert_eq!(super::ribbon(&[], (60, 14)).size().width, 60);
     }
 }

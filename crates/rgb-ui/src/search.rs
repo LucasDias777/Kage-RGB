@@ -42,7 +42,7 @@ const PLACES: [(&str, &str, Found); 21] = [
     ("Ícone da bandeja", "relogio menu", Found::Setting(4)),
     ("Motor das luzes", "reiniciar", Found::Setting(4)),
     ("Pasta de dados", "configuração arquivo", Found::Setting(4)),
-    ("Carrossel", "trocar sozinho alternar roda", Found::Page(3)),
+    ("Carrossel", "trocar sozinho alternar roda ordem sorteada aleatoria", Found::Page(3)),
     ("Importar presets", "arquivo abrir receber", Found::Page(3)),
     ("Exportar presets", "arquivo salvar compartilhar", Found::Page(3)),
     ("Ordem das cores", "trocada errada vermelho verde azul rgb grb montagem", Found::Page(1)),

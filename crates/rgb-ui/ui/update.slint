@@ -1,5 +1,6 @@
 // A atualização: o cartão do canto, a tela Atualizações, a tela Novidades e o menu que leva a elas. O desenho é o do Kage.
 
+import { Hint } from "tips.slint";
 import { Theme } from "theme.slint";
 import { Icon, SecondaryButton, TextButton } from "controls.slint";
 
@@ -39,6 +40,7 @@ export component IconButton inherits Rectangle {
     touch := TouchArea {
         clicked => { root.clicked(); }
     }
+    Hint { words: root.tip; over: touch.has-hover; }
 }
 
 component PrimaryButton inherits Rectangle {
@@ -331,7 +333,7 @@ export component UpdatesDialog inherits Rectangle {
             height: 236px;
             background: #131314;
             clip: true;
-            Image { width: 100%; height: 100%; source: root.picture; image-fit: fill; }
+            Image { x: 0; y: 0; width: 100%; height: 100%; source: root.picture; image-fit: fill; }
             VerticalLayout {
                 x: 28px;
                 width: 330px;

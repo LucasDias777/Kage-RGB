@@ -1,5 +1,6 @@
 // Peças da janela, as mesmas do Kage (kage-ui/ui/controls.slint). Ícones: Lucide (ui/icons).
 
+import { Hint } from "tips.slint";
 import { Theme, Pointer } from "theme.slint";
 
 // Ícone SVG pintado com a cor do tema; o SVG é redesenhado no tamanho exato, sem borrar.
@@ -358,6 +359,7 @@ export component CaptionButton inherits Rectangle {
     touch := TouchArea {
         clicked => { root.clicked(); }
     }
+    Hint { words: root.tip; over: touch.has-hover; }
 }
 
 export component SectionHeader inherits Text {

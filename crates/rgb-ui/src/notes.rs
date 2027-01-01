@@ -10,6 +10,23 @@ pub struct Note {
 
 pub const NOTES: &[Note] = &[
     Note {
+        version: "1.0.0",
+        date: "31 de dezembro de 2026",
+        title: "O computador em 3D, peça por peça, e janela mais leve",
+        items: &[
+            "O processador sai do soquete: na placa-mãe, clique nele. A alavanca levanta, ele solta a frente, depois a parte de trás, vem inteiro e só então gira até mostrar a gravação.",
+            "Na placa-mãe também aparecem os pentes de memória, meio transparentes até o mouse passar neles. Do processador, dos SSDs e da memória, voltar leva a ela.",
+            "Os dois SSDs refeitos a partir de fotos de todos os lados: o dissipador do Kingston com os canais, o alumínio escovado do XPG e, por trás, as etiquetas e a placa.",
+            "Placa de vídeo redesenhada: casco facetado, aletas, tubos de calor, conectores, a cruz do processador gráfico e a chapa das saídas.",
+            "Gabinete mais fiel: as dobradiças em metal preto polido, com o pino e os parafusos, a traseira com cada entrada no seu formato e as baias sem brecha.",
+            "O gabinete visto por baixo não pisca mais quando a câmera se mexe.",
+            "Os dois modos do carrossel aparecem funcionando na aba Presets, com o seu computador e os seus presets: na ordem ou em ordem sorteada. Clicar num deles escolhe.",
+            "Janela bem mais leve: usa de um terço a metade do processador de antes, abre sem travar e para de desenhar quando outra janela a cobre. Esquecida atrás das outras, devolve a memória do computador em 3D.",
+            "Dicas do mouse com o visual do programa: um balão com seta diz o que faz cada botão que só tem ícone.",
+            "Kage e Kage RGB com o mesmo número: os dois chegam juntos à versão 1.0.0 e, daqui para frente, andam iguais.",
+        ],
+    },
+    Note {
         version: "0.9.1",
         date: "30 de dezembro de 2026",
         title: "Presets em arquivo, pintura e mais conectores",
@@ -51,7 +68,7 @@ pub const NOTES: &[Note] = &[
             "56 efeitos, da cor fixa ao que segue a música, e um editor para montar os seus em até quatro camadas.",
             "Tudo junto, por grupo ou peça por peça, com brilho próprio e um brilho mais baixo à noite.",
             "Presets e carrossel, que troca de aparência sozinho mesmo com a janela fechada.",
-            "Velocidade das ventoinhas na B550M AORUS ELITE, só do normal para cima.",
+            "Velocidade das ventoinhas na B550M AORUS ELITE, só do normal para cima. A bomba do watercooler fica de fora.",
         ],
     },
 ];

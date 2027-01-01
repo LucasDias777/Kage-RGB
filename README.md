@@ -18,7 +18,7 @@
 <p>
   <img alt="Windows 10 e 11" src="https://img.shields.io/badge/Windows-10_|_11-0078D4?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTEgMWgxMC40djEwLjRIMXpNMTIuNiAxSDIzdjEwLjRIMTIuNnpNMSAxMi42aDEwLjRWMjNIMXpNMTIuNiAxMi42SDIzVjIzSDEyLjZ6Ii8%2BPC9zdmc%2B" />
   <img alt="Rust" src="https://img.shields.io/badge/Rust-2024-CE422B?style=for-the-badge&logo=rust&logoColor=white" />
-  <img alt="Versão 0.9.1" src="https://img.shields.io/badge/Vers%C3%A3o-0.9.1-00c46a?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjI0IDI0IDIwOCAyMDgiPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDAgMTI4IDEyOCkiIGZpbGw9IiNGRjUwMTAiIGQ9Ik05MSAxMDdDODEgOTQgODAgNzEgODYgNTRDODkgNDYgOTQgNDIgMTAzIDM5TDE0NSAyNkMxNTYgMjMgMTY0IDI2IDE3MiAzMkMxODIgNDAgMTkxIDUzIDE5NiA2N0MxOTkgNzYgMTk0IDgzIDE4NCA4M0MxNTAgODEgMTI2IDg1IDEwNSAxMDdDMTAxIDExMSA5NSAxMTIgOTEgMTA3WiIvPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDEyMCAxMjggMTI4KSIgZmlsbD0iIzJBRUE5MyIgZD0iTTkxIDEwN0M4MSA5NCA4MCA3MSA4NiA1NEM4OSA0NiA5NCA0MiAxMDMgMzlMMTQ1IDI2QzE1NiAyMyAxNjQgMjYgMTcyIDMyQzE4MiA0MCAxOTEgNTMgMTk2IDY3QzE5OSA3NiAxOTQgODMgMTg0IDgzQzE1MCA4MSAxMjYgODUgMTA1IDEwN0MxMDEgMTExIDk1IDExMiA5MSAxMDdaIi8%2BPHBhdGggdHJhbnNmb3JtPSJyb3RhdGUoMjQwIDEyOCAxMjgpIiBmaWxsPSIjNDY4QUZGIiBkPSJNOTEgMTA3QzgxIDk0IDgwIDcxIDg2IDU0Qzg5IDQ2IDk0IDQyIDEwMyAzOUwxNDUgMjZDMTU2IDIzIDE2NCAyNiAxNzIgMzJDMTgyIDQwIDE5MSA1MyAxOTYgNjdDMTk5IDc2IDE5NCA4MyAxODQgODNDMTUwIDgxIDEyNiA4NSAxMDUgMTA3QzEwMSAxMTEgOTUgMTEyIDkxIDEwN1oiLz48Y2lyY2xlIGN4PSIxMjgiIGN5PSIxMjgiIHI9IjIyIiBmaWxsPSIjRkZGOEYwIi8%2BPC9zdmc%2B" />
+  <img alt="Versão 1.0.0" src="https://img.shields.io/badge/Vers%C3%A3o-1.0.0-00c46a?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjI0IDI0IDIwOCAyMDgiPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDAgMTI4IDEyOCkiIGZpbGw9IiNGRjUwMTAiIGQ9Ik05MSAxMDdDODEgOTQgODAgNzEgODYgNTRDODkgNDYgOTQgNDIgMTAzIDM5TDE0NSAyNkMxNTYgMjMgMTY0IDI2IDE3MiAzMkMxODIgNDAgMTkxIDUzIDE5NiA2N0MxOTkgNzYgMTk0IDgzIDE4NCA4M0MxNTAgODEgMTI2IDg1IDEwNSAxMDdDMTAxIDExMSA5NSAxMTIgOTEgMTA3WiIvPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDEyMCAxMjggMTI4KSIgZmlsbD0iIzJBRUE5MyIgZD0iTTkxIDEwN0M4MSA5NCA4MCA3MSA4NiA1NEM4OSA0NiA5NCA0MiAxMDMgMzlMMTQ1IDI2QzE1NiAyMyAxNjQgMjYgMTcyIDMyQzE4MiA0MCAxOTEgNTMgMTk2IDY3QzE5OSA3NiAxOTQgODMgMTg0IDgzQzE1MCA4MSAxMjYgODUgMTA1IDEwN0MxMDEgMTExIDk1IDExMiA5MSAxMDdaIi8%2BPHBhdGggdHJhbnNmb3JtPSJyb3RhdGUoMjQwIDEyOCAxMjgpIiBmaWxsPSIjNDY4QUZGIiBkPSJNOTEgMTA3QzgxIDk0IDgwIDcxIDg2IDU0Qzg5IDQ2IDk0IDQyIDEwMyAzOUwxNDUgMjZDMTU2IDIzIDE2NCAyNiAxNzIgMzJDMTgyIDQwIDE5MSA1MyAxOTYgNjdDMTk5IDc2IDE5NCA4MyAxODQgODNDMTUwIDgxIDEyNiA4NSAxMDUgMTA3QzEwMSAxMTEgOTUgMTEyIDkxIDEwN1oiLz48Y2lyY2xlIGN4PSIxMjgiIGN5PSIxMjgiIHI9IjIyIiBmaWxsPSIjRkZGOEYwIi8%2BPC9zdmc%2B" />
   <img alt="Feito com Slint" src="https://img.shields.io/badge/Feito_com-Slint-2379F4?style=for-the-badge&logo=slint&logoColor=white" />
 </p>
 
@@ -34,7 +34,7 @@
 
 <table>
   <tr>
-    <td align="center"><img src="docs/imagens/componente.webp" alt="A placa-mãe sozinha na tela, com a ficha ao lado" width="400" /></td>
+    <td align="center"><img src="docs/imagens/componente.webp" alt="A placa-mãe sozinha na tela, com os SSDs, os pentes de memória transparentes e a ficha ao lado" width="400" /></td>
     <td align="center"><img src="docs/imagens/luzes-claro.webp" alt="Tela Luzes no tema claro" width="400" /></td>
   </tr>
   <tr>
@@ -65,13 +65,13 @@
 | Recurso | Como funciona |
 |---|---|
 | **Computador em 3D** | O gabinete inteiro, por dentro e por fora, com a luz de cada peça na mesma cor e no mesmo instante do gabinete de verdade. Arrastar gira os 360 graus e a roda do mouse aproxima |
-| **Um componente por vez** | Um clique abre a porta, tira o resto de cena e mostra a ficha: marca, modelo e números. As setas passam pelos 11 componentes e Esc volta |
+| **Um componente por vez** | Um clique abre a porta, tira o resto de cena e mostra a ficha: marca, modelo e números. As setas passam pelos 11 componentes e Esc volta. Na placa-mãe dá para clicar na memória, nos SSDs e no soquete, que abre a alavanca e solta o processador |
 | **Tudo junto ou peça por peça** | Escolha uma peça, várias com Ctrl ou todas de uma vez. As escolhidas dividem o mesmo efeito, repetido em cada uma ou atravessando todas |
 | **58 efeitos** | De cor fixa a fogo, aurora, sirene e caleidoscópio, com até 6 cores, velocidade, tamanho e sentido. Três seguem a música, e outros três, o uso do processador, o uso e a temperatura da placa de vídeo |
 | **Pintar** | Escolha a cor e pinte LED por LED, arrastando: um desenho igual em cada peça ou um só que atravessa todas. As cores favoritas ficam à mão em todos os efeitos |
 | **Editor de efeitos** | Até quatro camadas, cada uma com forma, movimento, ritmo e cores. O computador em 3D mostra cada mudança na hora |
 | **Brilho** | Um geral e um por peça ou grupo, que também se apaga sozinho. À noite, tudo pode baixar num horário marcado |
-| **Presets e carrossel** | Guarde a aparência inteira com um nome e volte a ela com um clique, ou deixe os presets trocarem sozinhos, de 30 segundos a 1 hora. Para levar a outro computador, salve um ou todos num arquivo |
+| **Presets e carrossel** | Guarde a aparência inteira com um nome e volte a ela com um clique, ou deixe os presets trocarem sozinhos, de 30 segundos a 1 hora, na ordem ou por sorteio: a tela mostra os dois modos funcionando. Para levar a outro computador, salve um ou todos num arquivo |
 | **Velocidade das ventoinhas** | Acelera as do conector SYS_FAN1, com o giro e a temperatura do processador ao vivo. Só do normal para cima: a placa-mãe continua regulando pela temperatura, e a bomba do watercooler fica de fora |
 | **Montagem** | Um teste acende cada conector com uma cor, para descobrir o que está ligado em qual. Se uma fita mostra as cores trocadas, duas perguntas acertam |
 | **Teclas e atalhos** | O G HUB, o Stream Deck ou um atalho do Windows trocam o preset e ligam ou desligam as luzes |
@@ -89,7 +89,7 @@
     <td align="center"><sub>Pintar LED por LED</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/imagens/presets.webp" alt="Presets e carrossel" width="400" /></td>
+    <td align="center"><img src="docs/imagens/presets.webp" alt="Aba Presets: os dois modos do carrossel funcionando e os cartões dos presets" width="400" /></td>
     <td align="center"><img src="docs/imagens/montagem.webp" alt="Teste dos conectores" width="400" /></td>
   </tr>
   <tr>
@@ -137,7 +137,7 @@ Medido num Ryzen 7 5800XT, com um efeito animado em todas as peças:
 |---|---|---|
 | **Motor**, sempre ligado | 3,5 MB | 3% a 5% de um núcleo |
 | **Ajudante**, só para quem ativou | 1,3 MB | Menos de 1% de um núcleo |
-| **Janela**, só enquanto aberta | 34 MB | 15% de um núcleo |
+| **Janela**, só enquanto aberta | 34 MB, ou 12 MB depois de um minuto coberta | 6% a 9% de um núcleo na aba Luzes, e nada quando coberta ou minimizada |
 
 O computador em 3D é desenhado pela placa de vídeo, em cerca de 1 milésimo de segundo por quadro. Com as luzes paradas, o motor só repete a cor a cada 2 segundos.
 

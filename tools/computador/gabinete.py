@@ -4,6 +4,8 @@ from base import *
 TOPO, TRAS, FRENTE, PORTA, TAMPA = 467.0, -231.5, 231.5, -109.5, 109.5
 QUINA = 188.5  # onde o corpo termina e começa o painel da frente
 BANDEJA = 79.0
+TAMPA_X, TAMPA_Z = (-78.6, 31.6), 9.4  # os lados e a meia altura de cada tampa de baia, vista de trás: passam por baixo da borda e das réguas, sem brecha
+BAIA = 243.8  # z do meio da primeira baia; a da placa de vídeo é a segunda, e a chapa dela cai certinho em três delas
 COBERTURA = 87.0
 
 VIDRO = mat("vidro da porta", 0.02, 0.03, vidro=0.34)
@@ -68,20 +70,20 @@ def chassi():
 
     # Traseira, vista de trás: x local vai da tampa para a porta. Medidas do manual e da foto.
     T = atras(TRAS + 1.2, 0, 0)
-    ent = ret(-79, 261.5, -25, 416.5, 5)
+    # A abertura da placa-mãe tem o tamanho do espelho dela (o padrão ATX é 158,75 x 44,45 mm): os dois se encostam, sem vão.
+    ent = ret(-74.2, 259.0, -28.8, 418.2, 1.0)
     # A grade do exaustor: um retângulo com um recorte em cada canto, onde ficam os rasgos dos parafusos.
     x0, x1, z0, z1, rx, rz, rl = -22.8, 98.5, 266.0, 411.0, 17.5, 46.0, 12.8
     grade = [(x0 + rl, z0), (x1 - rx, z0), (x1 - rx, z0 + rz - 4), (x1 - rx + 4, z0 + rz), (x1, z0 + rz), (x1, z1 - rz), (x1 - rx + 4, z1 - rz), (x1 - rx, z1 - rz + 4), (x1 - rx, z1), (x0 + rl, z1), (x0 + rl, z1 - rz + 4), (x0 + rl - 4, z1 - rz), (x0, z1 - rz), (x0, z0 + rz), (x0 + rl - 4, z0 + rz), (x0 + rl, z0 + rz - 4)]
     grade = arredonda(grade, 3.6)
     rasgos = [ret(cx - 4.2, cz - 17, cx + 4.2, cz + 17, 4.2) for cx in (-16.5, 88.5) for cz in (z0 + 21, z1 - 21)]
-    ranhuras, tira, fonte = ret(-77, 116, 30, 259, 2), ret(38, 118, 90, 256, 3), ret(-72, 5, 78, 85, 3)
+    ranhuras, tira, fonte = ret(-77, 113.4, 30, 251, 2), ret(38, 112.4, 90, 250.4, 3), ret(-72, 5, 78, 85, 3)
     p.chapa([(-106.6, 1), (104.5, 1), (104.5, TOPO - 14), (80, TOPO - 14), (74, TOPO - 17), (-106.6, TOPO - 17)], [ent, grade, ranhuras, tira, fonte] + rasgos, 1.2, ACO, mx=T)
     # A grade fica rebaixada, com a borda em rampa; os furos vêm no fundo.
     rampa(p, grade, 2.6, 2.4, ACO, T @ mover(z=1.2))
     p.chapa(encolhe(grade, 2.6), [], 0.5, HEX, mx=T @ mover(z=-1.7))
     rampa(p, tira, 1.6, 1.4, ACO, T @ mover(z=1.2))
     p.chapa(encolhe(tira, 1.6), [], 0.5, HEX, mx=T @ mover(z=-0.7))
-    rampa(p, ent, 1.2, 2.6, ACO, T @ mover(z=1.2))
     for r in rasgos:
         # A borda saltada de cada rasgo e o parafuso prateado da ventoinha dentro dele.
         p.chapa(encolhe(r, -2.0), [r], 0.7, ACO, mx=T @ mover(z=1.2))
@@ -95,15 +97,15 @@ def chassi():
     # As tampas dos slots: chapas furadas, com a régua entre uma e outra.
     furada = mat("tampa de slot", 0.018, 0.55, padrao=FURO_FINO)
     for i in range(7):
-        z = 249.4 - 20.32 * i
-        if i < 6:
-            p.caixa((TRAS + 0.9, 24, z - 10.16), (1.4, 105, 1.6), ACO, 0.3)
+        z = BAIA - 20.32 * i
+        if i < 6 and i not in (1, 2):  # entre as três da placa de vídeo não há régua: a chapa dela é inteira
+            p.caixa((TRAS + 0.9, 23.5, z - 10.16), (1.4, 107, 1.6), ACO, 0.3)
         if i in (1, 2, 3):
             continue
-        p.chapa(ret(-75, z - 8.6, 28, z + 8.6, 1), [ret(-70, z - 6, 8, z + 6, 1.5)], 0.9, ACO, mx=T @ mover(z=-0.7))
+        p.chapa(ret(TAMPA_X[0], z - TAMPA_Z, TAMPA_X[1], z + TAMPA_Z), [ret(-70, z - 6, 8, z + 6, 1.5)], 0.9, ACO, mx=T @ mover(z=-0.7))
         p.chapa(ret(-70, z - 6, 8, z + 6, 1.5), [], 0.4, furada, mx=T @ mover(z=-0.5))
     for i in range(7):
-        z = 249.4 - 20.32 * i
+        z = BAIA - 20.32 * i
         p.cil((TRAS - 0.2, -21, z), 3.6, 2.2, ACO_CLARO, eixo="-x", lados=18)
         p.caixa((TRAS - 2.45, -21, z), (0.2, 4.4, 0.8), PLAST2, 0)
         p.caixa((TRAS - 2.45, -21, z), (0.2, 0.8, 4.4), PLAST2, 0)
@@ -133,8 +135,11 @@ def chassi():
     p.chapa(boca, [], 0.6, HEX, mx=mover(z=0.4))
     for x, y, w, h in [(q[0], q[1], 26, 24) for q in ((250, 662), (480, 662), (250, 731), (480, 731), (250, 882), (480, 882))]:
         fb([(x - 2, y - 7), (x + 13, y - 10), (x + 13, y + 10), (x - 2, y + 7)], [], 1.0, ACO, -0.6)
-    # O relevo em volta dos encaixes da gaiola de discos.
-    fb(caixa_(365, 740, 320, 374, 9), [caixa_(365, 740, 312, 366, 7)], 1.0, ACO, 0)
+    # O relevo em volta dos encaixes da gaiola de discos, de lados inclinados como na chapa estampada: parede reta, tão baixa, fica mais
+    # fina que um ponto da tela e aparece tracejada.
+    volta = limpa([(B(x, y)[0], -B(x, y)[1]) for x, y in caixa_(365, 740, 320, 374, 9)], 1)
+    voltas, k = [encolhe(volta, d) for d in (0, 0.6, 1.15, 1.75)], len(volta)
+    p.malha([(x, y, z) for c, z in zip(voltas, (0, 1, 1, 0)) for x, y in c], [(j * k + i, j * k + (i + 1) % k, (j + 1) * k + (i + 1) % k, (j + 1) * k + i) for j in range(3) for i in range(k)], ACO, mx=F)
     for x, y in ((360, 662), (360, 882), (588, 589)):
         a, b = B(x, y)
         p.cil((a, b, 0.1), 3.4, 1.3, ACO_CLARO, eixo="-z", lados=20)
@@ -183,18 +188,15 @@ def chassi():
         p.caixa(((TRAS + QUINA) / 2, PORTA + 6.5, (z0 + z1) / 2), (QUINA - TRAS - 2, 2, z1 - z0), ACO2, 0.4)
         p.caixa(((TRAS + QUINA) / 2, TAMPA - 4, (z0 + z1) / 2), (QUINA - TRAS - 2, 2, z1 - z0), ACO2, 0.4)
     p.caixa((QUINA - 6, PORTA + 6.5, TOPO / 2), (12, 2, TOPO - 10), ACO2, 0.4)
-    p.caixa((TRAS + 5, PORTA + 6.5, TOPO / 2), (9, 2, TOPO - 10), ACO2, 0.4)
+    p.caixa((TRAS + 7.7, PORTA + 6.5, TOPO / 2), (14.4, 2, TOPO - 10), ACO2, 0.4)
 
     # As duas bases: uma tira larga que desce de um canto, apoia, sobe numa ponte no meio e desce do outro lado.
     for (t0, t1), (b0, b1), (m0, m1) in (((96, 187), (124, 183), (126, 181)), ((-231, -140), (-224, -166), (-222, -166))):
         base_em_tira(p, t0, t1, b0, b1, m0, m1)
 
-    # Dobradiças da porta e parafusos de mão da tampa.
-    for a, b in ((41, 86), (394, 438)):
-        m = do_topo((a + b) / 2)
-        for z, h in ((m + (b - a) / 4 + 0.4, (b - a) / 2 - 0.8), (m - (b - a) / 4 - 0.4, (b - a) / 2 - 0.8)):
-            p.caixa((TRAS - 5.2, PORTA + 6.0, z), (10.4, 15, h), BRILHO, 1.8)
-            p.cil((TRAS - 7.2, PORTA - 0.6, z - h / 2), 3.4, h, BRILHO, lados=24)
+    # A metade das dobradiças que fica no gabinete, e os parafusos de mão da tampa.
+    for z in DOBRADICAS:
+        dobradica_de_baixo(p, z)
     for z in (50, 417):
         p.cil((TRAS, TAMPA - 9, do_topo(z)), 3.4, 3.0, PLAST2, eixo="-x", lados=24)
         p.torno([(0, 0), (4.6, 0), (5.2, 0.6), (5.2, 9.2), (4.6, 10), (0, 10)], mat("parafuso de mao", (0.46, 0.42, 0.34), 0.42, 0.9), mx=mover(TRAS - 2.4, TAMPA - 9, do_topo(z)) @ rot(-90, "Y"), lados=22, liso=False)
@@ -353,7 +355,8 @@ def painel():
             # O fundo de cada vão, na chapa e na quina: em tiras, para nenhuma ponta cair embaixo de uma nervura.
             if i < 35:
                 a, b = y + 1.55, y + passo - 1.55
-                q = [(de_frente(40.2), z1 - 1.2), (de_frente(12.4), z1 - 1.2)] + ([(de_frente(0.9), z1 - 6.0)] if -98 < a and b < 98 else [])
+                # No rebaixo da pega o fundo é a chapinha escura, na mesma altura: a tira para onde ela começa, senão as duas cintilam.
+                q = [(de_frente(27.8 if not alto and -42 < a and b < 42 else 40.2), z1 - 1.2), (de_frente(12.4), z1 - 1.2)] + ([(de_frente(0.9), z1 - 6.0)] if -98 < a and b < 98 else [])
                 p.malha([(x, v, z) for x, z in q for v in (a, b)], [(2 * j, 2 * j + 2, 2 * j + 3, 2 * j + 1) for j in range(len(q) - 1)], FRISO, mx=lado)
             # Embaixo há um rebaixo no meio, para a mão puxar o painel.
             curta = not alto and abs(y) < 42
@@ -368,12 +371,121 @@ def painel():
     return p
 
 
+# As dobradiças da porta, medidas nas fotos dela aberta e fechada: um tubo fino, preto e polido, em duas metades. A de baixo, no gabinete,
+# é um nada mais grossa e tem a chapinha de três parafusos e o pino prateado; a de cima, na porta, veste o pino, e a porta sai puxando para cima.
+DOBRADICAS = (do_topo(86), do_topo(438))  # o pé de cada uma
+EIXO, METADE, ALTURA = (TRAS - 8.2, PORTA - 0.5), 21.2, 44.8  # o eixo é o mesmo HINGE do gpu.rs
+BARRIL, BARRIL_DE_CIMA, PINO = 3.4, 3.2, 2.5
+VIDRO_DENTRO = PORTA + 4.0  # a face de dentro do vidro da porta
+PRETO_POLIDO = mat("dobradica", (0.036, 0.037, 0.041), 0.20, 1.0, padrao=POLIDO)
+PRETO_ACETINADO = mat("chapa da dobradica", (0.026, 0.0265, 0.029), 0.30, 0.75, padrao=POLIDO, forca=0.16)
+BEIRA = mat("beirada da dobradica", (0.034, 0.0345, 0.038), 0.24, 1.0, padrao=POLIDO, forca=0.55)
+PARAFUSO = mat("parafuso preto", (0.050, 0.050, 0.054), 0.27, 1.0, padrao=POLIDO, forca=0.45)
+MIOLO = mat("miolo do parafuso", 0.050, 0.42, 0.45)
+FENDA = mat("fenda do parafuso", 0.0025, 0.55)
+
+
+def barril(p, z, alto, r, ponta, junta):
+    """Um pedaço do tubo; `ponta` diz de que lado fica a ponta de fora, de borda redonda e com o pino quase rente: 1 em cima, -1 embaixo.
+    Do outro lado, onde as duas metades se encontram, a borda é viva."""
+    b = PINO + 0.04
+    # Do lado de fora para a emenda. O anel logo depois da borda segura a curva dela: sem ele, o brilho escorreria pelo tubo.
+    perfil = [(b, 0.7), (b, 0), (r - 0.34, 0), (r - 0.14, 0.05), (r - 0.04, 0.16), (r, 0.34), (r, 0.6), (r, alto - 0.35), (r, alto - 0.12), (r - 0.10, alto), (junta, alto)]
+    mx = mover(*EIXO, z) if ponta < 0 else mover(*EIXO, z + alto) @ Matrix.Scale(-1, 4, (0, 0, 1))
+    p.torno(perfil, PRETO_POLIDO, mx=mx, lados=40)
+    p.torno([(0, 0.40), (PINO * 0.55, 0.36), (PINO - 0.30, 0.28), (PINO, 0.36), (PINO, 0.7)], PRATA, mx=mx, lados=32)
+
+
+def braco(p, caminho, esp, z0, z1):
+    """A chapa dobrada que sai do tubo, vista de cima: `caminho` é o meio dela, com as dobras já redondas."""
+    pts = [Vector(q) for q in caminho]
+    fila = [pts[0]]
+    for a, b, c in zip(pts, pts[1:], pts[2:]):
+        k = min(1.3, (a - b).length * 0.45, (c - b).length * 0.45)
+        u, v = b + (a - b).normalized() * k, b + (c - b).normalized() * k
+        fila += [u * (1 - t) ** 2 + b * (2 * t * (1 - t)) + v * t * t for t in (j / 6 for j in range(7))]
+    fila.append(pts[-1])
+    # Um ponto logo antes e logo depois de cada dobra: sem eles, a curva escorreria pela parte reta e marcaria a chapa.
+    fila = [q for a, b in zip(fila, fila[1:]) for q in ([a, a + (b - a).normalized() * 0.15, b - (b - a).normalized() * 0.15] if (b - a).length > 0.6 else [a])] + [fila[-1]]
+    n, vs = len(fila), []
+    for i, q in enumerate(fila):
+        d = (fila[min(i + 1, n - 1)] - fila[max(i - 1, 0)]).normalized() * (esp / 2)
+        vs += [(q.x - d.y, q.y + d.x, z) for z in (z0, z1)] + [(q.x + d.y, q.y - d.x, z) for z in (z0, z1)]
+    fs = []
+    for i in range(n - 1):
+        a, b = 4 * i, 4 * i + 4
+        fs += [(a, b, b + 1, a + 1), (a + 3, b + 3, b + 2, a + 2), (a + 1, b + 1, b + 3, a + 3), (a + 2, b + 2, b, a)]
+    e = 4 * (n - 1)
+    fs += [(0, 1, 3, 2), (e + 2, e + 3, e + 1, e)]
+    p.malha(vs, fs, PRETO_ACETINADO, liso=True)
+
+
+def chapinha(p, contorno, esp, r, mx):
+    """Uma chapa de beirada redonda em toda a volta: é ela que desenha a linha clara do lado."""
+    fora = limpa(contorno, 1)
+    n = len(fora)
+    p.malha([(x, y, z) for z in (0, esp - r) for x, y in fora], [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], PRETO_ACETINADO, mx=mx)
+    aneis = [[(x, y, esp - r + r * sin(rad(g))) for x, y in encolhe(fora, r * (1 - cos(rad(g))))] for g in (0, 22.5, 45, 67.5, 90)]
+    p.malha([q for a in aneis for q in a], [(o + i, o + (i + 1) % n, o + n + (i + 1) % n, o + n + i) for o in range(0, 4 * n, n) for i in range(n)], BEIRA, liso=True, mx=mx)
+    p.malha(aneis[-1], [tuple(range(n))], PRETO_ACETINADO, mx=mx)
+
+
+def parafuso_preto(p, mx, giro):
+    """A cabeça vista nas fotos: aba redonda, um sulco e o miolo chato com a fenda em cruz, que afunda até uma ponta clara no meio."""
+    p.torno([(3.15, 0), (3.15, 0.34), (3.08, 0.56), (2.92, 0.72), (2.70, 0.78), (2.52, 0.72), (2.42, 0.58)], PARAFUSO, mx=mx, lados=40)
+    p.torno([(2.42, 0.58), (2.34, 0.50), (2.26, 0.58)], FENDA, mx=mx, lados=40)
+    p.torno([(2.26, 0.58), (2.18, 0.76), (2.04, 0.84)], MIOLO, mx=mx, lados=40)
+    # A cruz: braços que afinam para a ponta e os cantos de dentro cortados, como a de uma chave Phillips.
+    braco_ = [(0.74, -0.42), (1.58, -0.34), (1.72, -0.22), (1.72, 0.22), (1.58, 0.34), (0.74, 0.42)]
+    cruz = [(x * cos(rad(g)) - y * sin(rad(g)), x * sin(rad(g)) + y * cos(rad(g))) for g in (0, 90, 180, 270) for x, y in braco_]
+    G = mx @ rot(giro, "Z") @ mover(z=0.84)
+    p.chapa(circ(0, 0, 2.04, 40), [cruz], 0.01, MIOLO, mx=G @ mover(z=-0.01), so_topo=True)
+    rampa(p, cruz, 0.13, 0.62, FENDA, G)
+    p.chapa(encolhe(cruz, 0.13), [], 0.01, FENDA, mx=G @ mover(z=-0.63), so_topo=True)
+    # As quatro quinas do meio pegam luz, e o fundo tem o ponto claro da ferramenta.
+    for g in (45, 135, 225, 315):
+        c, d = cos(rad(g)), sin(rad(g))
+        e, f, k = 0.82, 0.40, 0.23
+        p.malha([(e * c - k * d, e * d + k * c, 0.004), (e * c + k * d, e * d - k * c, 0.004), (f * c + k * 0.5 * d, f * d - k * 0.5 * c, -0.45), (f * c - k * 0.5 * d, f * d + k * 0.5 * c, -0.50)], [(0, 3, 2, 1)], MIOLO, mx=G)
+    p.torno([(0.24, -0.62), (0.16, -0.55), (0, -0.52)], ACO_CLARO, mx=G, lados=16)
+
+
+def dobradica_de_baixo(p, z):
+    x, y = EIXO
+    barril(p, z, METADE, BARRIL, -1, PINO - 0.2)
+    # O pino, prateado, que a metade de cima veste.
+    p.torno([(PINO - 0.2, METADE - 0.6), (PINO - 0.2, ALTURA - 2.4), (PINO - 0.6, ALTURA - 1.5), (0, ALTURA - 1.3)], PRATA, mx=mover(x, y, z), lados=32)
+    # A chapinha fica por fora da borda do gabinete e passa dela 1,1 mm; o braço é a mesma chapa, que dobra e entra no tubo.
+    # Com a porta fechada, tudo isto cabe entre a chapa do gabinete (-104) e a pintura do vidro (-105,3): parafuso mais alto a atravessaria.
+    N = na_porta(TRAS, -103.8, z)
+    canto = [(-1.1, 0.4), (-0.7, 0), (13.4, 0), (13.95, 0.17), (14.25, 0.55), (14.3, 1.0), (14.3, 40.1), (14.1, 40.6), (13.3, 41.35), (13.0, 41.4), (-0.7, 41.4), (-1.1, 41.0)]
+    chapinha(p, canto, 0.7, 0.34, N)
+    braco(p, [(TRAS + 1.6, -104.21), (TRAS - 1.9, -104.21), (TRAS - 4.7, -106.75), (x + 0.4, -107.15)], 0.6, z + 0.02, z + METADE - 0.95)
+    BAIXO = Matrix.Scale(0.85, 4, (0, 0, 1))
+    for h, giro in ((5.9, 43), (20.75, 31), (35.6, 22)):
+        parafuso_preto(p, N @ mover(6.25, h, 0.7) @ BAIXO, giro)
+    for h in (13.6, 27.8):
+        # Os dois pinos que acertam a chapinha no lugar: um degrau redondo e, dentro dele, um botão menor.
+        p.torno([(1.80, 0), (1.74, 0.20), (1.56, 0.34), (1.34, 0.38), (1.14, 0.30), (0.96, 0.24), (0.86, 0.40), (0.62, 0.52), (0, 0.55)], PARAFUSO, mx=N @ mover(6.4, h, 0.7) @ BAIXO, lados=32)
+
+
+def dobradica_de_cima(p, z):
+    x, y = EIXO
+    z0 = z + METADE + 0.28
+    barril(p, z0, ALTURA - METADE - 0.28, BARRIL_DE_CIMA, 1, PINO)
+    # O braço contorna a beirada do vidro e vira a chapinha, colada por trás da pintura preta: de fora ela não aparece.
+    braco(p, [(TRAS + 2.4, VIDRO_DENTRO + 0.55), (TRAS + 0.1, VIDRO_DENTRO + 0.55), (TRAS - 1.8, -106.75), (x + 0.4, -107.05)], 0.5, z + METADE - 0.65, z + ALTURA - 0.95)
+    chapinha(p, ret(0.9, ALTURA - 41.4, 15.7, ALTURA - 0.95, 0.8, 3), 0.5, 0.25, quadro((TRAS, VIDRO_DENTRO + 0.30, z), (1, 0, 0), (0, -1, 0)) @ Matrix.Scale(-1, 4, (0, 0, 1)))
+
+
 def porta():
     p = Peca("porta")
     x0, x1, h0, h1 = TRAS + 0.5, QUINA - 0.6, 4.5, TOPO - 3.5
-    p.chapa(ret(x0, h0, x1, h1, 1.5), [], 4.0, VIDRO, mx=na_porta(0, PORTA + 4, 0))
-    p.chapa(ret(x0 + 0.2, h0 + 0.2, x1 - 0.2, h1 - 0.2, 1.4), [ret(x0 + 27, h0 + 26, x1 - 34, h1 - 22, 1)], 0.6, mat("moldura da porta", 0.006, 0.22), mx=na_porta(0, PORTA + 4.7, 0))
+    p.chapa(ret(x0, h0, x1, h1, 1.5), [], 4.0, VIDRO, mx=na_porta(0, VIDRO_DENTRO, 0))
+    p.chapa(ret(x0 + 0.2, h0 + 0.2, x1 - 0.2, h1 - 0.2, 1.4), [ret(x0 + 27, h0 + 26, x1 - 34, h1 - 22, 1)], 0.1, mat("moldura da porta", 0.006, 0.22), mx=na_porta(0, VIDRO_DENTRO + 0.2, 0))
     p.caixa((de_frente(55.5), PORTA - 4.6, do_topo(233.5)), (11, 9.6, 79), PLAST, 2.4)
+    for z in DOBRADICAS:
+        dobradica_de_cima(p, z)
     return p
 
 

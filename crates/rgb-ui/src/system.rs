@@ -3,14 +3,15 @@
 use std::{mem, ptr};
 
 use rgb_core::state::ENGINE_CLASS;
-use windows_sys::Win32::Foundation::{CloseHandle, HWND, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{CloseHandle, HWND, INVALID_HANDLE_VALUE, POINT, RECT};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
 use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW};
 use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 use windows_sys::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 use windows_sys::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHDefExtractIconW, SHELLEXECUTEINFOW, ShellExecuteExW};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, ICON_BIG, ICON_SMALL, IsIconic, PostMessageW, SW_HIDE, SendMessageW, WM_CLOSE, WM_SETICON,
+    FindWindowW, GA_ROOT, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetForegroundWindow, GetWindowLongW, GetWindowRect, ICON_BIG, ICON_SMALL, IsIconic, PostMessageW,
+    SW_HIDE, SendMessageW, WM_CLOSE, WM_SETICON, WS_CAPTION, WS_EX_LAYERED, WindowFromPoint,
 };
 
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -38,9 +39,31 @@ pub fn window() -> HWND {
     unsafe { FindWindowW(wide("Window Class").as_ptr(), wide(title()).as_ptr()) }
 }
 
-pub fn minimized() -> bool {
-    let window = window();
-    !window.is_null() && unsafe { IsIconic(window) } != 0
+/// Ninguém está vendo a janela: ela está minimizada ou, se `covered`, outras a cobrem inteira. Uns cem pontos espalhados respondem.
+pub fn unseen(window: HWND, covered: bool) -> bool {
+    const GRID: (i32, i32) = (12, 9);
+    let mut r = RECT::default();
+    unsafe {
+        if IsIconic(window) != 0 {
+            return true;
+        }
+        if !covered || GetWindowRect(window, &mut r) == 0 {
+            return false;
+        }
+        // Quem tapa é uma janela comum, de moldura, ou a que está na frente, como um jogo em tela cheia. Os painéis invisíveis do
+        // tamanho da tela, como o da NVIDIA, também respondem pelo ponto, e por causa deles esta pararia à vista de todos.
+        let solid = |w: HWND| {
+            let (style, extra) = (GetWindowLongW(w, GWL_STYLE) as u32, GetWindowLongW(w, GWL_EXSTYLE) as u32);
+            extra & WS_EX_LAYERED == 0 && (style & WS_CAPTION == WS_CAPTION || w == GetForegroundWindow())
+        };
+        let spread = |low: i32, high: i32, i: i32, n: i32| low + 8 + (high - low - 16) * i / (n - 1);
+        (0..GRID.0 * GRID.1).all(|i| {
+            let at = POINT { x: spread(r.left, r.right, i % GRID.0, GRID.0), y: spread(r.top, r.bottom, i / GRID.0, GRID.1) };
+            let top = GetAncestor(WindowFromPoint(at), GA_ROOT);
+            // Sem janela nenhuma, o ponto está fora dos monitores.
+            top.is_null() || top != window && solid(top)
+        })
+    }
 }
 
 /// O ícone da janela no tamanho exato da barra de tarefas e da barra de título: com um só, grande, o Windows o encolhe serrilhado.

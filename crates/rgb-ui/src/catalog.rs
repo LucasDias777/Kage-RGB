@@ -51,7 +51,7 @@ pub const ITEMS: [Item; 11] = [
             ("BIOS", "F22d"),
             ("Luz", "Não tem LED próprio. O gabinete acende pelos conectores dela."),
         ],
-        pieces: &["placa-mae", "ssd kingston", "ssd xpg"],
+        pieces: &["placa-mae", "alavanca", "ssd kingston", "ssd xpg"],
         camera: from([-108.0, 58.0, 291.0], 18.0, 12.0, 690.0),
         inside: true,
         words: "motherboard aorus mobo",
@@ -61,7 +61,8 @@ pub const ITEMS: [Item; 11] = [
         name: "AMD Ryzen 7 5800XT",
         specs: &[("Núcleos", "8, com 16 threads"), ("Velocidade", "3,8 GHz, até 4,8 GHz"), ("Cache L3", "32 MB"), ("Consumo", "105 W"), ("Arquitetura", "Zen 3, 7 nm"), ("Soquete", "AM4, com 1.331 pinos")],
         pieces: &["processador"],
-        camera: from([-106.2, 65.0, 331.0], 16.0, 14.0, 165.0),
+        // Ele sai do soquete e fica 36 mm à frente da placa-mãe (`OUT`, no stage.rs).
+        camera: from([-106.2, 29.0, 331.0], 16.0, 14.0, 165.0),
         inside: true,
         words: "cpu ryzen amd",
     },
@@ -180,6 +181,11 @@ impl Focus {
         Focus { item, fan: (item == FANS).then_some("frente-2") }
     }
 
+    /// Para onde se volta dele: o processador e os SSDs moram na placa-mãe. Dos outros, volta-se ao gabinete.
+    pub fn home(&self) -> Option<Focus> {
+        matches!(ITEMS[self.item].kind, "Processador" | "SSD").then(|| Focus::on("placa-mae")).flatten()
+    }
+
     pub fn camera(&self) -> Camera {
         let usual = ITEMS[self.item].camera;
         let place = self.fan.and_then(|f| PLACES.iter().find(|(n, ..)| *n == f));
@@ -202,6 +208,17 @@ impl Focus {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn do_processador_e_dos_ssds_se_volta_para_a_placa_mae() {
+        let board = Focus::on("placa-mae").unwrap();
+        for piece in ["processador", "ssd kingston", "ssd xpg"] {
+            assert_eq!(Focus::on(piece).unwrap().home(), Some(board), "{piece}");
+        }
+        let others = (0..ITEMS.len()).map(Focus::item).filter(|f| f.home().is_none()).count();
+        assert_eq!(others, ITEMS.len() - 3);
+        assert_eq!(board.home(), None);
+    }
 
     #[test]
     fn cada_peca_leva_ao_componente_certo() {

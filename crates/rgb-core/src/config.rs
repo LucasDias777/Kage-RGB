@@ -431,6 +431,27 @@ fn spread(groups: &mut Vec<Group>, ids: &[u32]) {
     groups.retain(|g| !g.parts.is_empty());
 }
 
+/// Quantos presets aparecem nos exemplos dos dois modos do carrossel.
+const SAMPLES: usize = 5;
+
+/// A volta do carrossel em que cai a vez `turn`: a ordem dela, e o lugar da vez nessa ordem.
+fn lap_of(turn: u64, n: usize, shuffle: bool) -> (Vec<usize>, usize) {
+    let (lap, at) = (turn / n as u64, (turn % n as u64) as usize);
+    (if shuffle { shuffled(lap, n) } else { (0..n).collect() }, at)
+}
+
+/// Uma vez do exemplo do carrossel com `n` presets, pela regra de verdade: quem está aceso e quem já passou nesta volta.
+pub fn example(turn: u64, n: usize, shuffle: bool) -> (usize, Vec<bool>) {
+    // Um sorteio pode sair quase em ordem: o exemplo começa numa volta em que se vê a diferença.
+    let clear = |lap: &u64| {
+        let order = shuffled(*lap, n);
+        order[0] != 0 && order.windows(2).all(|w| w[1] != w[0] + 1)
+    };
+    let first = if shuffle { (0..200).find(clear).unwrap_or(0) } else { 0 };
+    let (order, at) = lap_of(first * n as u64 + turn, n, shuffle);
+    (order[at], (0..n).map(|i| order[..at].contains(&i)).collect())
+}
+
 /// A ordem sorteada de uma volta do carrossel. O primeiro nunca repete o último da volta anterior.
 fn shuffled(lap: u64, n: usize) -> Vec<usize> {
     let order = |lap: u64| {
@@ -649,10 +670,24 @@ impl Config {
         let every = f64::from(self.carousel.every.max(5));
         let past = (now - self.carousel.since).max(0.0);
         let (turn, inside) = ((past / every) as u64, past % every);
-        let n = list.len() as u64;
-        let (lap, at) = (turn / n, (turn % n) as usize);
-        let place = if self.carousel.shuffle { shuffled(lap, list.len())[at] } else { at };
-        Some((list[place], inside))
+        let (order, at) = lap_of(turn, list.len(), self.carousel.shuffle);
+        Some((list[order[at]], inside))
+    }
+
+    /// Os presets dos exemplos do carrossel: os primeiros da roda. Com menos de três não se vê diferença entre os modos, e valem
+    /// também os que estão fora dela ou, faltando ainda, os que já vêm prontos.
+    pub fn samples(&self) -> Vec<Preset> {
+        let mut list: Vec<Preset> = self.presets.iter().filter(|p| p.rides).take(SAMPLES).cloned().collect();
+        if list.len() < 3 {
+            list = self.presets.iter().take(SAMPLES).cloned().collect();
+        }
+        if list.len() < 3 {
+            let ids: Vec<u32> = self.parts.iter().map(|p| p.id).collect();
+            list = starters();
+            list.truncate(SAMPLES);
+            list.iter_mut().for_each(|p| spread(&mut p.groups, &ids));
+        }
+        list
     }
 
     /// Quanto falta para o carrossel trocar, em segundos.
@@ -752,10 +787,15 @@ impl Config {
     }
 
     /// O mesmo, passando aos poucos do que havia antes: `k` vai de 0 (só o antigo) a 1.
-    pub fn play_from(&self, old: &[Group], k: f32, now: f64, live: &Live, mut each: impl FnMut(&Part, &[Color])) {
+    pub fn play_from(&self, old: &[Group], k: f32, now: f64, live: &Live, each: impl FnMut(&Part, &[Color])) {
+        self.play_between(old, &self.groups, k, now, live, each);
+    }
+
+    /// O mesmo, entre duas aparências quaisquer.
+    pub fn play_between(&self, old: &[Group], new: &[Group], k: f32, now: f64, live: &Live, mut each: impl FnMut(&Part, &[Color])) {
         let mut before: Vec<(u32, Vec<Color>)> = Vec::new();
         self.play_groups(old, now, live, |p, leds| before.push((p.id, leds.to_vec())));
-        self.play_groups(&self.groups, now, live, |p, leds| {
+        self.play_groups(new, now, live, |p, leds| {
             let old = before.iter().find(|(id, _)| *id == p.id).map(|(_, l)| l.as_slice()).unwrap_or_default();
             let mixed: Vec<Color> = leds.iter().enumerate().map(|(i, c)| mix(old.get(i).copied().unwrap_or(BLACK), *c, k)).collect();
             each(p, &mixed);
@@ -1288,6 +1328,37 @@ mod tests {
             assert_eq!(all, (0..n).collect::<Vec<_>>());
         }
         assert!(seen.chunks(n).any(|lap| lap != &seen[..n]));
+    }
+
+    #[test]
+    fn o_exemplo_do_carrossel_segue_a_regra_de_verdade() {
+        let order = |n: usize, shuffle: bool| (0..n as u64 * 4).map(|turn| example(turn, n, shuffle).0).collect::<Vec<_>>();
+        assert_eq!(order(3, false), [0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2]);
+        assert_eq!(example(2, 3, false), (2, vec![true, true, false]));
+        for n in 3..=SAMPLES {
+            let seen = order(n, true);
+            assert!(seen[0] != 0 && seen[..n].windows(2).all(|w| w[1] != w[0] + 1), "a primeira volta já parece sorteada: {seen:?}");
+            assert!(seen.windows(2).all(|w| w[0] != w[1]), "{seen:?}");
+            for (turn, at) in seen.iter().enumerate() {
+                let (_, passed) = example(turn as u64, n, true);
+                assert_eq!((passed.iter().filter(|p| **p).count(), passed[*at]), (turn % n, false));
+            }
+        }
+    }
+
+    #[test]
+    fn os_exemplos_usam_os_presets_da_roda_e_nunca_faltam() {
+        let names = |c: &Config| c.samples().into_iter().map(|p| p.name).collect::<Vec<_>>();
+        let mut c = Config::default();
+        c.presets[1].rides = false;
+        let wanted: Vec<String> = c.presets.iter().filter(|p| p.rides).take(SAMPLES).map(|p| p.name.clone()).collect();
+        assert_eq!(names(&c), wanted);
+        c.presets.iter_mut().skip(2).for_each(|p| p.rides = false);
+        assert_eq!(names(&c), c.presets.iter().take(SAMPLES).map(|p| p.name.clone()).collect::<Vec<_>>());
+        c.presets.clear();
+        let ready = c.samples();
+        assert_eq!(ready.len(), SAMPLES);
+        assert!(ready.iter().all(|p| p.groups.iter().map(|g| g.parts.len()).sum::<usize>() == c.parts.len()), "todas as peças acendem");
     }
 
     #[test]

@@ -22,6 +22,8 @@ pub const LEDS: usize = 64;
 const PROBE: usize = 9;
 /// Quantas vezes a imagem é reduzida para espalhar o clarão.
 const BLOOM: usize = 5;
+/// Quantos tamanhos de imagem ficam prontos ao mesmo tempo: na aba Presets há dois, e ir de um ao outro não refaz nada.
+const SIZES: usize = 2;
 /// Os canais que não são de nenhuma peça: a luz de baixo do piso e a de estúdio, de cada componente sozinho.
 const UNDER: usize = 21;
 const ALONE: usize = 22;
@@ -52,6 +54,20 @@ pub struct Scene<'a> {
     pub aside: f32,
     /// Quantos pixels tem um ponto da tela: dá a grossura do contorno.
     pub scale: f32,
+    pub seat: Seat,
+}
+
+/// O soquete do processador: a alavanca e o quanto ele já saiu de lá.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct Seat {
+    /// A alavanca: 0 abaixada, 1 em pé.
+    pub lever: f32,
+    /// Quantos milímetros a beirada da frente do processador, a do lado em que a alavanca é presa, veio na direção de quem olha.
+    pub front: f32,
+    /// O mesmo, na beirada de trás. Uma mais solta que a outra é ele inclinado, desencaixando.
+    pub back: f32,
+    /// No soquete em pé, a gravação dele se lê para baixo: 1 é endireitado.
+    pub turn: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -116,6 +132,11 @@ struct Canvas {
     mark: Target,
     bloom: Vec<Target>,
     done: Target,
+}
+
+/// Uma imagem que a placa já desenhou, ou ainda está desenhando, à espera de ser lida.
+pub struct Shot {
+    size: (u32, u32),
     out: ID3D11Texture2D,
 }
 
@@ -123,7 +144,8 @@ pub struct Gpu {
     device: ID3D11Device,
     context: ID3D11DeviceContext,
     samples: u32,
-    canvas: Option<Canvas>,
+    /// A última usada na frente.
+    canvases: Vec<Canvas>,
     solid_vs: ID3D11VertexShader,
     screen_vs: ID3D11VertexShader,
     solid: ID3D11PixelShader,
@@ -174,6 +196,12 @@ fn texture(device: &ID3D11Device, size: (u32, u32), format: DXGI_FORMAT, samples
     let mut slot = None;
     unsafe { device.CreateTexture2D(&desc, None, Some(&mut slot))? };
     Ok(made(slot))
+}
+
+impl Shot {
+    pub fn size(&self) -> (u32, u32) {
+        self.size
+    }
 }
 
 impl Target {
@@ -316,7 +344,7 @@ impl Gpu {
             sampler: made(sampler),
             probe,
             samples,
-            canvas: None,
+            canvases: Vec::new(),
             device,
             context,
         };
@@ -348,10 +376,11 @@ impl Gpu {
     }
 
     fn canvas(&mut self, size: (u32, u32)) -> Result<()> {
-        if self.canvas.as_ref().is_some_and(|c| c.size == size) {
+        if let Some(at) = self.canvases.iter().position(|c| c.size == size) {
+            self.canvases[..=at].rotate_right(1);
             return Ok(());
         }
-        self.canvas = None;
+        self.canvases.truncate(SIZES - 1);
         let (d, n) = (&self.device, self.samples);
         let deep = DXGI_FORMAT_R16G16B16A16_FLOAT;
         let mut bloom = Vec::new();
@@ -360,7 +389,7 @@ impl Gpu {
             small = ((small.0 / 2).max(1), (small.1 / 2).max(1));
             bloom.push(Target::new(d, small, DXGI_FORMAT_R11G11B10_FLOAT, 1, true)?);
         }
-        self.canvas = Some(Canvas {
+        let canvas = Canvas {
             size,
             scene_ms: Target::new(d, size, deep, n, true)?,
             depth: depth(d, size, n)?,
@@ -369,14 +398,14 @@ impl Gpu {
             mark: Target::new(d, size, DXGI_FORMAT_R8_UNORM, 1, true)?,
             bloom,
             done: Target::new(d, size, DXGI_FORMAT_R8G8B8A8_UNORM, 1, false)?,
-            out: texture(d, size, DXGI_FORMAT_R8G8B8A8_UNORM, 1, D3D11_USAGE_STAGING, D3D11_BIND_FLAG(0))?,
-        });
+        };
+        self.canvases.insert(0, canvas);
         Ok(())
     }
 
     /// Solta as imagens do tamanho da janela. Elas voltam no próximo desenho.
     pub fn rest(&mut self) {
-        self.canvas = None;
+        self.canvases.clear();
         unsafe {
             self.context.ClearState();
             self.context.Flush();
@@ -388,7 +417,7 @@ impl Gpu {
         for (i, piece) in model.pieces.iter().enumerate().take(PIECES) {
             let turn = if piece.name.starts_with("pas ") { spin_of(&piece.name, scene.spin) } else { 0.0 };
             let stick = piece.name.strip_prefix("memoria-").and_then(|n| n.parse::<f32>().ok()).map_or(0.0, |n| n - 1.0);
-            let place = placed(piece, turn, scene.door, scene.alone);
+            let place = placed(piece, turn, scene.door, scene.seat);
             data.place[i * 3..i * 3 + 3].copy_from_slice(&place);
             let m = scene.pieces[i];
             data.mood[i] = [m.shown, m.light, m.marked, turn + stick];
@@ -490,11 +519,14 @@ impl Gpu {
         }
     }
 
-    /// Desenha a cena e entrega os pixels.
-    pub fn draw(&mut self, model: &Model, scene: &Scene, size: (u32, u32), out: &mut [[u8; 3]]) -> Result<()> {
-        assert_eq!(out.len(), size.0 as usize * size.1 as usize);
+    /// Manda a placa desenhar a cena, sem esperar por ela. `old` é uma imagem já lida, que serve de novo se for do mesmo tamanho.
+    pub fn shoot(&mut self, model: &Model, scene: &Scene, size: (u32, u32), old: Option<Shot>) -> Result<Shot> {
         self.canvas(size)?;
-        let canvas = self.canvas.as_ref().expect("acabou de ser feita");
+        let shot = match old.filter(|s| s.size == size) {
+            Some(shot) => shot,
+            None => Shot { size, out: texture(&self.device, size, DXGI_FORMAT_R8G8B8A8_UNORM, 1, D3D11_USAGE_STAGING, D3D11_BIND_FLAG(0))? },
+        };
+        let canvas = &self.canvases[0];
         let c = &self.context;
         self.tell(model, scene, size.0 as f32 / size.1 as f32);
         self.ready();
@@ -556,16 +588,26 @@ impl Gpu {
         self.step((x * scene.scale * 1.3, y * scene.scale * 1.3), false);
         self.cover(&canvas.done, &self.last, &[canvas.scene.read.clone(), canvas.bloom[0].read.clone(), canvas.mark.read.clone()]);
         unsafe {
-            c.CopyResource(&canvas.out, &canvas.done.texture);
+            c.CopyResource(&shot.out, &canvas.done.texture);
+            c.Flush();
+        }
+        Ok(shot)
+    }
+
+    /// Entrega os pixels da imagem. Se a placa ainda não terminou, espera por ela.
+    pub fn develop(&self, shot: &Shot, out: &mut [[u8; 3]]) -> Result<()> {
+        assert_eq!(out.len(), shot.size.0 as usize * shot.size.1 as usize);
+        let c = &self.context;
+        unsafe {
             let mut map = D3D11_MAPPED_SUBRESOURCE::default();
-            c.Map(&canvas.out, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
-            for (y, row) in out.chunks_exact_mut(size.0 as usize).enumerate() {
+            c.Map(&shot.out, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
+            for (y, row) in out.chunks_exact_mut(shot.size.0 as usize).enumerate() {
                 let from = std::slice::from_raw_parts(map.pData.cast::<u8>().add(y * map.RowPitch as usize).cast::<[u8; 4]>(), row.len());
                 for (to, [r, g, b, _]) in row.iter_mut().zip(from) {
                     *to = [*r, *g, *b];
                 }
             }
-            c.Unmap(&canvas.out, 0);
+            c.Unmap(&shot.out, 0);
         }
         Ok(())
     }
@@ -630,7 +672,7 @@ fn spin_of(name: &str, spin: f32) -> f32 {
 }
 
 /// O eixo das dobradiças da porta, em x e y, e a largura dela.
-const HINGE: [f32; 2] = [-236.5, -106.0];
+const HINGE: [f32; 2] = [-239.7, -110.0];
 const DOOR: f32 = 424.0;
 /// Quantos graus ela abre: bem aberta, para sobrar vista até de lado.
 const OPEN: f32 = 128.0;
@@ -650,10 +692,15 @@ pub fn door_blocks(camera: &Camera, door: f32) -> bool {
     (0.0..1.0).contains(&along) && (0.0..DOOR + 60.0).contains(&across)
 }
 
-/// O meio do processador, no plano da placa-mãe (x e z).
-const CHIP: [f32; 2] = [-106.2, 331.0];
+/// O meio do processador.
+const CHIP: [f32; 3] = [-106.2, 65.0, 331.0];
+const CHIP_SIDE: f32 = 40.0;
 
-fn placed(piece: &Piece, turn: f32, door: f32, alone: f32) -> [[f32; 4]; 3] {
+/// O eixo da alavanca do soquete, em x e y, e quantos graus ela levanta.
+const LEVER: [f32; 2] = [-78.7, 66.9];
+const RAISED: f32 = 98.0;
+
+fn placed(piece: &Piece, turn: f32, door: f32, seat: Seat) -> [[f32; 4]; 3] {
     let m = piece.place;
     if turn != 0.0 {
         let (s, c) = (turn * std::f32::consts::TAU).sin_cos();
@@ -664,11 +711,24 @@ fn placed(piece: &Piece, turn: f32, door: f32, alone: f32) -> [[f32; 4]; 3] {
         let [x, y] = HINGE;
         return [[c, -s, 0.0, x - c * x + s * y], [s, c, 0.0, y - s * x - c * y], [0.0, 0.0, 1.0, 0.0]];
     }
-    // No soquete em pé, a gravação do processador se lê para baixo. Sozinho na tela, ele se endireita.
-    if piece.name == "processador" && alone > 0.0 {
-        let (s, c) = (alone.min(1.0) * std::f32::consts::FRAC_PI_2).sin_cos();
-        let [x, z] = CHIP;
-        return [[c, 0.0, -s, x - c * x + s * z], [0.0, 1.0, 0.0, 0.0], [s, 0.0, c, z - s * x - c * z]];
+    if piece.name == "alavanca" && seat.lever > 0.0 {
+        let (s, c) = (seat.lever * RAISED).to_radians().sin_cos();
+        let [x, y] = LEVER;
+        return [[c, -s, 0.0, x - c * x + s * y], [s, c, 0.0, y - s * x - c * y], [0.0, 0.0, 1.0, 0.0]];
+    }
+    // O processador solta uma beirada, depois a outra, vem reto para a frente e gira no plano da placa até ficar em pé.
+    if piece.name == "processador" && seat != Seat::default() {
+        let (s, c) = (seat.turn * std::f32::consts::FRAC_PI_2).sin_cos();
+        let d = ((seat.front - seat.back) / CHIP_SIDE).clamp(-1.0, 1.0);
+        let e = (1.0 - d * d).sqrt();
+        let [x, y, z] = CHIP;
+        // Primeiro a volta no plano da placa, depois a inclinação, em torno do eixo em pé que passa pelo meio dele.
+        let turned = [[e * c, d, -e * s], [-d * c, e, d * s], [s, 0.0, c]];
+        let to = [x, y - (seat.front + seat.back) / 2.0, z];
+        return std::array::from_fn(|i| {
+            let r = turned[i];
+            [r[0], r[1], r[2], to[i] - r[0] * x - r[1] * y - r[2] * z]
+        });
     }
     m
 }

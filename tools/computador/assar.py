@@ -263,6 +263,22 @@ frente = np.where((P[:, 0] > 183) & (P[:, 0] < 216) & (np.abs(P[:, 1]) < 108) & 
 obs["painel"].hide_render = True
 resultado[0][frente] += 0.42 * np.maximum(Sonda(frente).assa() - resultado[0][frente], 0)
 obs["painel"].hide_render = False
+# A porta também se vê aberta: a metade da dobradiça que gira com ela recebe a luz de fora, e não o escuro de quando está encostada no
+# gabinete.
+que_abre = {"porta": Sonda(np.where((V[:, 10] == NOMES.index("porta")) & np.isin(V[:, 9], [MATS[m]["i"] for m in (PRETO_POLIDO, PRETO_ACETINADO, PRATA)]))[0]), "alavanca": Sonda(np.where(V[:, 10] == NOMES.index("alavanca"))[0])}
+
+
+def aberta(peca, coluna):
+    """A luz de uma peça que se mexe, medida longe das outras."""
+    antes = {n: o.hide_render for n, o in obs.items()}
+    for n, o in obs.items():
+        o.hide_render = n != peca
+    coluna[que_abre[peca].quais] = que_abre[peca].assa()
+    for n, o in obs.items():
+        o.hide_render = antes[n]
+
+
+aberta("porta", resultado[0])
 mundo.inputs[1].default_value = 0
 for ob in estudio:
     ob.hide_render = True
@@ -294,7 +310,7 @@ mundo.inputs[1].default_value = 0.55
 com_pas = lambda *l: [n for v in l for n in (v, "pas " + v)]
 SOZINHOS = [
     ["gabinete", "cobertura", "painel", "tampa", "porta", "faixa"],
-    ["placa-mae", "ssd kingston", "ssd xpg"],
+    ["placa-mae", "alavanca", "ssd kingston", "ssd xpg"],
     ["ssd kingston"], ["ssd xpg"], ["processador"], ["fonte"], ["suporte"],
     ["bomba", "tubos", "radiador"] + com_pas("radiador-1", "radiador-2", "radiador-3"),
     [f"memoria-{i}" for i in range(1, 5)],
@@ -308,6 +324,8 @@ for grupo in SOZINHOS:
     parte = Sonda(np.where(np.isin(V[:, 10], [NOMES.index(n) for n in grupo]))[0])
     sozinho[parte.quais] = parte.assa()
     print(f"sozinho {grupo[0]} {time.time() - t0:.1f}s media {sozinho[parte.quais].mean():.4f}", flush=True)
+aberta("porta", sozinho)
+aberta("alavanca", sozinho)  # a do soquete só se levanta com a placa-mãe sozinha na tela
 resultado.append(sozinho)
 R = np.column_stack(resultado)
 

@@ -4,6 +4,7 @@ from gabinete import *
 from fonte import *
 from pecas_giram import *
 from placas import *
+from ssds import *
 from suporte import *
 
 # nome, quadro (frente da ventoinha em z) e luz
@@ -69,7 +70,7 @@ def monta(giram=True):
     bomba(BOMBA, "bomba")
     tubos()
     fonte()
-    placa_mae(), processador(), ssd_kingston(), ssd_xpg()
+    parafusos_dos_ssds(placa_mae()), processador(), ssd_kingston(), ssd_xpg()
     for nome, m in PENTES:
         pente(nome, m, "memoria")
     placa_video(), cabos()

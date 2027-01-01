@@ -2,13 +2,14 @@
 
 import { Theme, Pointer } from "theme.slint";
 import { SettingsPage } from "settings.slint";
+import { Hint, TipLayer, Tips } from "tips.slint";
 import { Icon, ToggleSwitch, RangeSlider, Segmented, SecondaryButton, TextButton, TabRow, TopTab, TextBox, CaptionButton, Label, Tuning } from "controls.slint";
 import { Strip, Shade } from "picker.slint";
 import { Stage, SpecItem } from "stage.slint";
 import { Editor, LayerItem } from "editor.slint";
 import { MoreMenu, UpdateCard, UpdatesDialog, NewsDialog, ReleaseNote } from "update.slint";
 
-export { Theme, Pointer }
+export { Theme, Pointer, Tips }
 
 export struct EffectItem {
     name: string,
@@ -35,7 +36,6 @@ export struct SetItem {
     name: string,
     active: bool,
     kind: int,
-    glow: image,
 }
 
 export struct PresetItem {
@@ -46,12 +46,11 @@ export struct PresetItem {
     rides: bool,
 }
 
-// Só o ícone; o nome do que ele faz aparece no lugar do nome do cartão.
+// Só o ícone; a dica diz o que ele faz.
 component TinyButton inherits Rectangle {
     in property <image> icon;
     in property <string> tip;
     in property <bool> lit;
-    out property <bool> over: touch.has-hover;
     callback clicked;
     accessible-role: button;
     accessible-label: root.tip;
@@ -63,6 +62,7 @@ component TinyButton inherits Rectangle {
     background: touch.has-hover ? Theme.control-hover : transparent;
     Icon { source: root.icon; colorize: root.lit ? Theme.accent-text : touch.has-hover ? Theme.text : Theme.muted; }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Hint { words: root.tip; over: touch.has-hover; }
 }
 
 component PresetCard inherits Rectangle {
@@ -75,7 +75,6 @@ component PresetCard inherits Rectangle {
     callback name-wanted;
     callback named(string);
     callback removed;
-    property <string> tip: ride.over ? ride.tip : keep.over ? keep.tip : share.over ? share.tip : pen.over ? pen.tip : bin.over ? bin.tip : "";
     border-radius: 8px;
     background: Theme.card;
     border-width: root.item.active ? 2px : 1px;
@@ -105,10 +104,10 @@ component PresetCard inherits Rectangle {
         spacing: 0px;
         if !root.naming: Text {
             horizontal-stretch: 1;
-            text: root.tip != "" ? root.tip : root.item.name;
-            color: root.tip != "" ? Theme.secondary : Theme.text;
-            font-size: root.tip != "" ? 12px : 14px;
-            font-weight: root.item.active && root.tip == "" ? 600 : 400;
+            text: root.item.name;
+            color: Theme.text;
+            font-size: 14px;
+            font-weight: root.item.active ? 600 : 400;
             overflow: elide;
             vertical-alignment: center;
         }
@@ -124,12 +123,115 @@ component PresetCard inherits Rectangle {
                 left() => { root.named(self.text); }
             }
         }
-        VerticalLayout { alignment: center; ride := TinyButton { icon: @image-url("icons/refresh-cw.svg"); tip: root.item.rides ? "Tirar do carrossel" : "Pôr no carrossel"; lit: root.item.rides; clicked => { root.ridden(); } } }
-        VerticalLayout { alignment: center; keep := TinyButton { icon: @image-url("icons/save.svg"); tip: "Trocar pelas luzes de agora"; clicked => { root.overwritten(); } } }
-        VerticalLayout { alignment: center; share := TinyButton { icon: @image-url("icons/upload.svg"); tip: "Salvar num arquivo"; clicked => { root.shared(); } } }
-        VerticalLayout { alignment: center; pen := TinyButton { icon: @image-url("icons/pencil.svg"); tip: "Renomear"; clicked => { root.name-wanted(); } } }
-        VerticalLayout { alignment: center; bin := TinyButton { icon: @image-url("icons/trash.svg"); tip: "Excluir"; clicked => { root.removed(); } } }
+        VerticalLayout { alignment: center; TinyButton { icon: @image-url("icons/refresh-cw.svg"); tip: root.item.rides ? "Tirar do carrossel" : "Pôr no carrossel"; lit: root.item.rides; clicked => { root.ridden(); } } }
+        VerticalLayout { alignment: center; TinyButton { icon: @image-url("icons/save.svg"); tip: "Trocar pelas luzes de agora"; clicked => { root.overwritten(); } } }
+        VerticalLayout { alignment: center; TinyButton { icon: @image-url("icons/upload.svg"); tip: "Salvar num arquivo"; clicked => { root.shared(); } } }
+        VerticalLayout { alignment: center; TinyButton { icon: @image-url("icons/pencil.svg"); tip: "Renomear"; clicked => { root.name-wanted(); } } }
+        VerticalLayout { alignment: center; TinyButton { icon: @image-url("icons/trash.svg"); tip: "Excluir"; clicked => { root.removed(); } } }
     }
+}
+
+// Um preset na fila dos exemplos do carrossel: o nome e as luzes dele.
+export struct FilmItem {
+    name: string,
+    lights: image,
+}
+
+// Quem está aceso no exemplo, e quem já passou nesta volta.
+export struct ExampleTurn {
+    at: int,
+    passed: [bool],
+}
+
+// Um dos dois modos do carrossel, funcionando com os presets da pessoa. Clicar escolhe.
+component RideExample inherits Rectangle {
+    in property <string> name;
+    in property <string> note;
+    in property <image> icon;
+    in property <bool> chosen;
+    in property <image> picture;
+    in property <[FilmItem]> film;
+    in property <length> frame;
+    in property <ExampleTurn> turn;
+    callback clicked;
+    property <length> step: root.frame + 8px;
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-description: root.note;
+    accessible-checked: root.chosen;
+    accessible-action-default => { root.clicked(); }
+    // Os dois do mesmo tamanho, seja qual for o texto.
+    min-width: 0px;
+    preferred-width: 0px;
+    horizontal-stretch: 1;
+    height: 128px;
+    border-radius: 8px;
+    background: root.chosen || touch.has-hover ? Theme.card-hover : Theme.card;
+    border-width: root.chosen ? 2px : 1px;
+    border-color: root.chosen ? Theme.accent-text : touch.has-hover ? Theme.control-stroke : Theme.stroke;
+    Rectangle {
+        x: 12px;
+        y: 12px;
+        width: 190px;
+        height: 104px;
+        border-radius: 5px;
+        clip: true;
+        background: #1a1a1a;
+        Image { width: 100%; height: 100%; source: root.picture; image-fit: fill; }
+    }
+    HorizontalLayout {
+        x: 218px;
+        y: 12px;
+        width: parent.width - self.x - 14px;
+        height: 22px;
+        spacing: 8px;
+        VerticalLayout { alignment: center; Icon { width: 16px; height: 16px; source: root.icon; colorize: root.chosen ? Theme.accent-text : Theme.secondary; } }
+        Text { horizontal-stretch: 1; text: root.name; color: Theme.text; font-size: 14px; font-weight: root.chosen ? 600 : 400; vertical-alignment: center; overflow: elide; }
+        if root.chosen: Rectangle {
+            width: 22px;
+            height: 22px;
+            border-radius: 11px;
+            background: Theme.accent;
+            Icon { width: 14px; height: 14px; source: @image-url("icons/check.svg"); colorize: #ffffff; }
+        }
+    }
+    Label { x: 218px; y: 38px; width: parent.width - self.x - 14px; text: root.note; overflow: elide; }
+    // A fila: a marca anda até quem está aceso, e quem já passou nesta volta fica apagado.
+    Rectangle {
+        x: 218px;
+        y: 72px;
+        width: parent.width - self.x - 14px;
+        height: 44px;
+        for item[i] in root.film: Rectangle {
+            x: i * root.step;
+            y: 0;
+            width: root.frame;
+            height: 38px;
+            opacity: root.turn.passed[i] ? 0.3 : 1;
+            animate opacity { duration: 400ms; }
+            Image { y: 0; width: 100%; height: 14px; source: item.lights; image-fit: fill; }
+            Text {
+                y: 19px;
+                width: 100%;
+                text: item.name;
+                color: i == root.turn.at ? Theme.text : Theme.secondary;
+                font-size: 11px;
+                font-weight: i == root.turn.at ? 600 : 400;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+        Rectangle {
+            x: root.turn.at * root.step;
+            y: 38px;
+            width: root.frame;
+            height: 3px;
+            border-radius: 1.5px;
+            background: Theme.accent-text;
+            animate x { duration: 420ms; easing: ease-in-out; }
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 component EffectCard inherits Rectangle {
@@ -174,6 +276,7 @@ component EffectCard inherits Rectangle {
         accessible-action-default => { root.edited(); }
         Icon { width: 14px; height: 14px; source: @image-url("icons/pencil.svg"); colorize: edit.has-hover ? #ffffff : #a2a2a8; }
         edit := TouchArea { mouse-cursor: pointer; clicked => { root.edited(); } }
+        Hint { words: "Editar"; over: edit.has-hover; }
     }
 }
 
@@ -314,6 +417,8 @@ component Swatch inherits Rectangle {
 component ColorShelf inherits Rectangle {
     in property <[color]> shades;
     in property <bool> favored;
+    // Num quadro que abre por cima, o lugar dos botões na janela não se sabe: sem dica.
+    in property <bool> lifted;
     callback starred();
     callback picked(int);
     width: 226px;
@@ -333,6 +438,7 @@ component ColorShelf inherits Rectangle {
         accessible-action-default => { root.starred(); }
         Icon { width: 13px; height: 13px; source: @image-url("icons/star.svg"); colorize: root.favored ? Theme.accent-text : star.has-hover ? Theme.text : Theme.secondary; }
         star := TouchArea { mouse-cursor: pointer; clicked => { root.starred(); } }
+        if !root.lifted: Hint { words: root.favored ? "Tirar das favoritas" : "Guardar nas favoritas"; over: star.has-hover; }
     }
     for shade[i] in root.shades: Rectangle {
         x: Math.mod(i + 1, 8) * 29px;
@@ -430,6 +536,7 @@ component RoundButton inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
+    Hint { words: root.label; over: touch.has-hover; }
 }
 
 component Choice inherits VerticalLayout {
@@ -508,6 +615,7 @@ component ShelfButton inherits Rectangle {
         ColorShelf {
             x: 12px;
             y: 12px;
+            lifted: true;
             shades: root.shades;
             favored: root.favored;
             starred => { root.starred(); }
@@ -576,6 +684,13 @@ export component AppWindow inherits Window {
     in-out property <int> carousel-every;
     in-out property <int> carousel-order;
     in property <string> carousel-note;
+    // Os exemplos dos dois modos do carrossel: a fila, e o gabinete e a vez de cada um.
+    in property <[FilmItem]> film;
+    in property <image> ordered-picture;
+    in property <image> drawn-picture;
+    in property <ExampleTurn> ordered;
+    in property <ExampleTurn> drawn;
+    out property <length> film-frame: ((root.width - 44px) / 2 - 232px + 8px) / Math.max(1, root.film.length) - 8px;
     out property <length> presets-top;
     out property <length> presets-height;
     out property <int> preset-columns: Math.max(2, Math.floor((root.width - 32px + 12px) / 312px));
@@ -615,9 +730,12 @@ export component AppWindow inherits Window {
     in property <bool> folded;
     callback look-folded(bool);
     in property <bool> look-away;
+    in property <string> look-back;
     in property <bool> look-close;
     in property <bool> door-open;
     in property <[SetItem]> sets;
+    // A luz de cada botão de peças. Fora do `SetItem`: ela troca o tempo todo, e levaria junto a cor animada do botão.
+    in property <[image]> glows;
     in property <bool> everything;
     in property <string> chosen;
     // As peças escolhidas têm efeitos diferentes.
@@ -1050,7 +1168,7 @@ export component AppWindow inherits Window {
                     spacing: 8px;
                     for item[i] in root.sets: VerticalLayout {
                         alignment: center;
-                        Chip { text: item.name; active: item.active; kind: item.kind; glow: item.glow; clicked(wide) => { root.set-clicked(i, wide); } }
+                        Chip { text: item.name; active: item.active; kind: item.kind; glow: root.glows[i]; clicked(wide) => { root.set-clicked(i, wide); } }
                     }
                     Rectangle { horizontal-stretch: 1; }
                     SecondaryButton { text: "Sincronizar tudo"; icon: @image-url("icons/link.svg"); enabled: !root.synced; clicked => { root.sync-all(); } }
@@ -1076,6 +1194,7 @@ export component AppWindow inherits Window {
                         folded: root.folded;
                         fold(on) => { root.look-folded(on); }
                         away: root.look-away;
+                        back: root.look-back;
                         focused: root.look-close;
                         open: root.door-open;
                         many: true;
@@ -1191,6 +1310,7 @@ export component AppWindow inherits Window {
                                         accessible-action-default => { root.palette-picked(i); }
                                         Image { width: parent.width - 4px; height: parent.height - 4px; source: p.strip; image-fit: fill; }
                                         ptouch := TouchArea { mouse-cursor: pointer; clicked => { root.palette-picked(i); } }
+                                        Hint { words: p.name; over: ptouch.has-hover; }
                                     }
                                 }
                             }
@@ -1277,6 +1397,7 @@ export component AppWindow inherits Window {
                         folded: root.folded;
                         fold(on) => { root.look-folded(on); }
                         away: root.look-away;
+                        back: root.look-back;
                         focused: root.look-close;
                         open: root.door-open;
                         many: false;
@@ -1446,7 +1567,7 @@ export component AppWindow inherits Window {
         if root.page == 3: VerticalLayout {
             vertical-stretch: 1;
             padding: 16px;
-            spacing: 16px;
+            spacing: 12px;
             Card {
                 height: 72px;
                 HorizontalLayout {
@@ -1470,16 +1591,32 @@ export component AppWindow inherits Window {
                             changed(i) => { root.carousel-every-changed(i); }
                         }
                     }
-                    VerticalLayout {
-                        alignment: center;
-                        Segmented {
-                            width: 190px;
-                            options: ["Na ordem", "Sorteada"];
-                            selected <=> root.carousel-order;
-                            changed(i) => { root.carousel-order-changed(i); }
-                        }
-                    }
                     SteadySwitch { checked <=> root.carousel; toggled(v) => { root.carousel-changed(v); } }
+                }
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                RideExample {
+                    name: "Na ordem";
+                    note: "Um depois do outro, na ordem dos cartões.";
+                    icon: @image-url("icons/arrow-right.svg");
+                    chosen: root.carousel-order == 0;
+                    picture: root.ordered-picture;
+                    film: root.film;
+                    frame: root.film-frame;
+                    turn: root.ordered;
+                    clicked => { if root.carousel-order != 0 { root.carousel-order = 0; root.carousel-order-changed(0); } }
+                }
+                RideExample {
+                    name: "Ordem sorteada";
+                    note: "Sorteia o próximo, sem repetir nenhum até todos passarem.";
+                    icon: @image-url("icons/shuffle.svg");
+                    chosen: root.carousel-order == 1;
+                    picture: root.drawn-picture;
+                    film: root.film;
+                    frame: root.film-frame;
+                    turn: root.drawn;
+                    clicked => { if root.carousel-order != 1 { root.carousel-order = 1; root.carousel-order-changed(1); } }
                 }
             }
             HorizontalLayout {
@@ -1718,6 +1855,8 @@ export component AppWindow inherits Window {
             }
         }
     }
+
+    TipLayer { }
 
     // As bordas de redimensionar, que a janela sem moldura não tem.
     for edge in root.is-maximized ? [] : [

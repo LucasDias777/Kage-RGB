@@ -1,6 +1,7 @@
 // O editor de efeitos: as camadas de cima para baixo e, embaixo, como a escolhida se comporta. As cores, a velocidade e o tamanho
 // dela ficam nos ajustes de sempre.
 
+import { Hint } from "tips.slint";
 import { Theme } from "theme.slint";
 import { Icon, TextBox, SecondaryButton, Tuning } from "controls.slint";
 
@@ -61,6 +62,7 @@ component IconButton inherits Rectangle {
     background: touch.has-hover ? Theme.control-hover : transparent;
     Icon { source: root.icon; colorize: touch.has-hover ? Theme.text : Theme.secondary; }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Hint { words: root.tip; over: touch.has-hover; }
 }
 
 export component Editor inherits VerticalLayout {
